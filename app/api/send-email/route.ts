@@ -1,0 +1,105 @@
+import {
+  getGoogleAccessToken,
+  getLocalUserId,
+  sendGmailMessage,
+} from "../../../lib/email/google";
+
+export const runtime = "nodejs";
+
+type SendEmailBody = {
+  recipientEmail: string;
+  subject: string;
+  body: string;
+};
+
+function readEmailBody(value: unknown): SendEmailBody | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const { recipientEmail, subject, body } = value as Record<string, unknown>;
+  if (
+    typeof recipientEmail !== "string" ||
+    typeof subject !== "string" ||
+    typeof body !== "string"
+  ) {
+    return null;
+  }
+
+  const trimmed = {
+    recipientEmail: recipientEmail.trim(),
+    subject: subject.trim(),
+    body: body.trim(),
+  };
+  if (
+    !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$/i.test(
+      trimmed.recipientEmail,
+    ) ||
+    trimmed.recipientEmail.length > 320 ||
+    /[\r\n]/.test(trimmed.subject) ||
+    !trimmed.subject ||
+    trimmed.subject.length > 255 ||
+    !trimmed.body ||
+    trimmed.body.length > 20_000
+  ) {
+    return null;
+  }
+
+  return trimmed;
+}
+
+export async function POST(request: Request) {
+  if (process.env.NODE_ENV === "production") {
+    return Response.json(
+      { error: "Gmail sending is disabled until Jetwork.ai user authentication is configured." },
+      { status: 503 },
+    );
+  }
+
+  let input: unknown;
+  try {
+    input = await request.json();
+  } catch {
+    return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+  }
+
+  const email = readEmailBody(input);
+  if (!email) {
+    return Response.json(
+      { error: "Enter a valid recipient email, subject, and email body." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const accessToken = await getGoogleAccessToken(getLocalUserId());
+    const response = await sendGmailMessage(
+      accessToken,
+      email.recipientEmail,
+      email.subject,
+      email.body,
+    );
+
+    if (!response.ok) {
+      const googleError: unknown = await response.json().catch(() => null);
+      const message =
+        typeof googleError === "object" &&
+        googleError !== null &&
+        "error" in googleError &&
+        typeof googleError.error === "object" &&
+        googleError.error !== null &&
+        "message" in googleError.error &&
+        typeof googleError.error.message === "string"
+          ? googleError.error.message
+          : "Gmail could not send the email.";
+      return Response.json({ error: message }, { status: 502 });
+    }
+
+    return Response.json({ success: true });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Gmail could not send the email.";
+    console.error("Email send failed.", error);
+    return Response.json({ error: message }, { status: 502 });
+  }
+}

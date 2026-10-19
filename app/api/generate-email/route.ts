@@ -42,6 +42,7 @@ ${aboutProfessional}
 Rules:
 - Include a subject line on the first line, like: Subject: ...
 - Then a blank line, then the email body.
+- Return only that format, without markdown or additional commentary.
 - Keep the body under 150 words.
 - Mention a specific connection between the student and the professional.
 - Ask for a short chat, not a job.
@@ -87,15 +88,23 @@ Rules:
     return Response.json({ error: geminiError }, { status: 500 });
   }
 
-  // Gemini returns the draft as a list of text "parts" inside candidates.
-  const email = geminiData.candidates?.[0]?.content?.parts
+  const generatedEmail = geminiData.candidates?.[0]?.content?.parts
     ?.map((part: { text?: string }) => part.text ?? "")
     .join("")
     .trim();
 
-  if (!email) {
+  if (!generatedEmail) {
     return Response.json({ error: "The AI returned an empty email." }, { status: 500 });
   }
 
-  return Response.json({ email });
+  const draft = generatedEmail.match(/^\s*Subject:\s*(.+?)\s*\r?\n\s*\r?\n([\s\S]+)$/i);
+
+  if (!draft?.[1]?.trim() || !draft[2]?.trim()) {
+    return Response.json(
+      { error: "The AI did not return a separate subject and email body. Please try again." },
+      { status: 500 },
+    );
+  }
+
+  return Response.json({ subject: draft[1].trim(), email: draft[2].trim() });
 }
