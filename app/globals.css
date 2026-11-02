@@ -1,26 +1,70 @@
 @import "tailwindcss";
 
 :root {
-  --background: #000000;
-  --foreground: #91C38D;
+  --background: #0b0f0c;
+  --foreground: #c5d5c2;
+  --accent: #91C38D;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #000000;
-    --foreground: #91C38D;
+    --background: #0b0f0c;
+    --foreground: #c5d5c2;
+    --accent: #91C38D;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Keep browser autofill from painting inputs with its own light background. */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  box-shadow: 0 0 0 1000px var(--background) inset;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-foreground/15 bg-foreground/[0.03];
+  }
+
+  .field-label {
+    @apply block text-sm font-medium;
+  }
+
+  .field-hint {
+    @apply mt-0.5 text-sm text-foreground/60;
+  }
+
+  .input {
+    @apply block w-full rounded-lg border border-foreground/20 bg-background px-3.5 py-2.5 text-sm leading-6 text-foreground transition-[border-color,box-shadow] placeholder:text-foreground/35 hover:border-foreground/35 focus:border-accent/60 focus:ring-4 focus:ring-accent/15 focus:outline-none;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .btn-primary {
+    @apply bg-accent text-background hover:bg-accent/85;
+  }
+
+  .btn-secondary {
+    @apply border border-foreground/25 text-foreground hover:border-foreground/40 hover:bg-foreground/10;
+  }
 }

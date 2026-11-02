@@ -1,19 +1,51 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { MailIcon, SendIcon, UserIcon } from "./icons";
+
+const navLinks = [
+  { href: "/", label: "Email", Icon: MailIcon },
+  { href: "/profile", label: "Profile", Icon: UserIcon },
+];
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
   return (
-    <aside className="border-b border-gray-200 p-4 md:min-h-screen md:w-56 md:border-b-0 md:border-r">
-      <Link href="/" className="text-lg font-bold">
-        Jetwork.ai
+    <aside className="flex items-center justify-between gap-4 border-b border-foreground/10 bg-foreground/[0.02] px-4 py-3 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-5">
+      <Link
+        href="/"
+        className="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-background">
+          <SendIcon className="size-4" />
+        </span>
+        <span className="leading-tight">
+          <span className="block text-[15px] font-semibold tracking-tight">Jetwork.ai</span>
+          <span className="hidden text-xs text-foreground/55 md:block">Network, Jet Speed</span>
+        </span>
       </Link>
 
-      <nav aria-label="Main navigation" className="mt-6 flex gap-3 md:flex-col">
-        <Link className="rounded px-3 py-2 hover:bg-gray-100" href="/">
-          Email
-        </Link>
-        <Link className="rounded px-3 py-2 hover:bg-gray-100" href="/profile">
-          Profile
-        </Link>
+      <nav aria-label="Main navigation" className="flex gap-1 md:mt-6 md:flex-col">
+        {navLinks.map(({ href, label, Icon }) => {
+          const isActive = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isActive ? "page" : undefined}
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                isActive
+                  ? "bg-accent/10 text-accent"
+                  : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground"
+              }`}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Link>
+          );
+        })}
       </nav>
     </aside>
   );

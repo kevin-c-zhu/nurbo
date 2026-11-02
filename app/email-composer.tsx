@@ -10,6 +10,13 @@ import {
   readStudentProfile,
   subscribeToStudentProfile,
 } from "../lib/profile";
+import {
+  AlertCircleIcon,
+  CheckCircleIcon,
+  SendIcon,
+  SparklesIcon,
+  SpinnerIcon,
+} from "../components/icons";
 
 type GoogleStatus = {
   enabled: boolean;
@@ -222,128 +229,203 @@ export default function EmailComposer() {
   }
 
   return (
-    <section className="mt-8 space-y-6">
-      <div className="rounded-lg border p-4">
-        <h2 className="font-medium">Sending account</h2>
-        {googleStatus?.connected ? (
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <p className="text-sm opacity-80">Connected as {googleStatus.email}</p>
+    <div className="mt-8 grid gap-6 xl:grid-cols-2 xl:items-start">
+      <div className="space-y-6">
+        <section className="card flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5">
+          <div className="flex min-w-0 flex-auto items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                googleStatus?.connected
+                  ? "bg-accent ring-4 ring-accent/15"
+                  : "bg-foreground/25"
+              }`}
+            />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold">Sending account</h2>
+              {googleStatus?.connected ? (
+                <p className="field-hint wrap-anywhere">
+                  Connected as <span className="text-foreground">{googleStatus.email}</span>
+                </p>
+              ) : googleStatus?.enabled && googleStatus.configured ? (
+                <p className="field-hint">
+                  Connect a Google account to send email from its Gmail mailbox.
+                </p>
+              ) : googleStatus?.enabled ? (
+                <p className="field-hint">
+                  Google email setup is incomplete. Add the required settings from the README to
+                  your local environment, then restart the app.
+                </p>
+              ) : googleStatus ? (
+                <p className="field-hint">
+                  Sending is disabled until Jetwork.ai has user sign-in and per-user mailbox storage.
+                </p>
+              ) : (
+                <p className="field-hint">Checking Google account status…</p>
+              )}
+              {statusError ? <p className="mt-2 text-sm text-red-400">{statusError}</p> : null}
+            </div>
+          </div>
+          {googleStatus?.connected ? (
             <button
               type="button"
               onClick={handleDisconnect}
-              className="text-sm underline"
+              className="btn btn-secondary ml-5 px-3 py-1.5"
             >
               Disconnect
             </button>
-          </div>
-        ) : googleStatus?.enabled && googleStatus.configured ? (
-          <div className="mt-2">
-            <p className="text-sm opacity-70">
-              Connect a Google account to send email from its Gmail mailbox.
-            </p>
-            <a
-              href="/api/google/connect"
-              className="mt-3 inline-block rounded-lg border px-4 py-2 font-medium"
-            >
+          ) : googleStatus?.enabled && googleStatus.configured ? (
+            <a href="/api/google/connect" className="btn btn-primary ml-5">
               Connect Gmail account
             </a>
+          ) : null}
+        </section>
+
+        <section className="card p-5">
+          <div className="flex items-start gap-3">
+            <StepBadge step={1} />
+            <div>
+              <label htmlFor="about-professional" className="field-label">
+                About the professional
+              </label>
+              <p className="field-hint">Name, title, company, alma mater, etc.</p>
+            </div>
           </div>
-        ) : googleStatus?.enabled ? (
-          <p className="mt-2 text-sm opacity-70">
-            Google email setup is incomplete. Add the required settings from the README to
-            your local environment, then restart the app.
-          </p>
-        ) : googleStatus ? (
-          <p className="mt-2 text-sm opacity-70">
-            Sending is disabled until Jetwork.ai has user sign-in and per-user mailbox storage.
-          </p>
-        ) : (
-          <p className="mt-2 text-sm opacity-70">Checking Google account status...</p>
-        )}
-        {statusError ? <p className="mt-2 text-sm text-red-600">{statusError}</p> : null}
+          <textarea
+            id="about-professional"
+            className="input mt-4 min-h-36 resize-y xl:min-h-52"
+            placeholder="Example: Jordan Lee, PM at Stripe, Vanderbilt alumnus, Change++ alumnus"
+            value={aboutProfessional}
+            onChange={(event) => setAboutProfessional(event.target.value)}
+          />
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={isLoading}
+              className="btn btn-primary"
+            >
+              {isLoading ? (
+                <>
+                  <SpinnerIcon />
+                  Generating…
+                </>
+              ) : (
+                <>
+                  <SparklesIcon />
+                  Generate email
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+
+        {errorMessage ? (
+          <div
+            role="alert"
+            className="flex gap-2.5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
+          >
+            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+            <p>{errorMessage}</p>
+          </div>
+        ) : null}
+        {mailNotice ? (
+          <div
+            role="status"
+            className="flex gap-2.5 rounded-lg border border-accent/25 bg-accent/10 px-4 py-3 text-sm text-accent"
+          >
+            <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
+            <p>{mailNotice}</p>
+          </div>
+        ) : null}
       </div>
 
-      <div>
-        <label htmlFor="about-professional" className="block font-medium">
-          About the Professional
-        </label>
-        <p className="mt-1 text-sm opacity-70">
-          name, title, company, alma mater, etc.
-        </p>
-        <textarea
-          id="about-professional"
-          className="mt-2 w-full min-h-36 border p-3 rounded-lg"
-          placeholder="Example: Jordan Lee, PM at Stripe, Vanderbilt alumnus, Change++ alumnus"
-          value={aboutProfessional}
-          onChange={(event) => setAboutProfessional(event.target.value)}
-        />
-      </div>
+      <section className="card p-5">
+        <div className="flex items-start gap-3">
+          <StepBadge step={2} />
+          <div>
+            <h2 className="text-sm font-semibold">Review and send</h2>
+            <p className="field-hint">Edit the draft as needed before it goes out.</p>
+          </div>
+        </div>
 
-      <button
-        type="button"
-        onClick={handleGenerate}
-        disabled={isLoading}
-        className="rounded-lg border px-4 py-2 font-medium disabled:opacity-50"
-      >
-        {isLoading ? "Generating..." : "Generate Email"}
-      </button>
+        <div className="mt-5 space-y-5">
+          <div>
+            <label htmlFor="recipient-email" className="field-label">
+              Professional email
+            </label>
+            <input
+              id="recipient-email"
+              type="email"
+              autoComplete="email"
+              className="input mt-2"
+              placeholder="jordan@example.com"
+              value={recipientEmail}
+              onChange={(event) => setRecipientEmail(event.target.value)}
+            />
+          </div>
 
-      <div>
-        <label htmlFor="recipient-email" className="block font-medium">
-          Professional Email
-        </label>
-        <input
-          id="recipient-email"
-          type="email"
-          autoComplete="email"
-          className="mt-2 w-full border p-3 rounded-lg"
-          placeholder="jordan@example.com"
-          value={recipientEmail}
-          onChange={(event) => setRecipientEmail(event.target.value)}
-        />
-      </div>
+          <div>
+            <label htmlFor="subject-line" className="field-label">
+              Subject line
+            </label>
+            <input
+              id="subject-line"
+              type="text"
+              maxLength={255}
+              className="input mt-2"
+              placeholder="A quick question from a fellow Vanderbilt alum"
+              value={subjectLine}
+              onChange={(event) => setSubjectLine(event.target.value)}
+            />
+          </div>
 
-      <div>
-        <label htmlFor="subject-line" className="block font-medium">
-          Subject Line
-        </label>
-        <input
-          id="subject-line"
-          type="text"
-          maxLength={255}
-          className="mt-2 w-full border p-3 rounded-lg"
-          placeholder="A quick question from a fellow Vanderbilt alum"
-          value={subjectLine}
-          onChange={(event) => setSubjectLine(event.target.value)}
-        />
-      </div>
+          <div>
+            <label htmlFor="email-draft" className="field-label">
+              Tailored email
+            </label>
+            <textarea
+              id="email-draft"
+              className="input mt-2 min-h-80 resize-y leading-relaxed"
+              placeholder="Your generated email will appear here."
+              value={emailDraft}
+              onChange={(event) => setEmailDraft(event.target.value)}
+            />
+          </div>
+        </div>
 
-      {errorMessage ? (
-        <p className="text-sm text-red-600">{errorMessage}</p>
-      ) : null}
-      {mailNotice ? <p className="text-sm text-green-700">{mailNotice}</p> : null}
+        <div className="mt-5 flex justify-end border-t border-foreground/10 pt-5">
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={isSending || !googleStatus?.connected}
+            className="btn btn-primary"
+          >
+            {isSending ? (
+              <>
+                <SpinnerIcon />
+                Sending…
+              </>
+            ) : (
+              <>
+                <SendIcon />
+                Send email
+              </>
+            )}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
 
-      <div>
-        <label htmlFor="email-draft" className="block font-medium">
-          Tailored Email
-        </label>
-        <textarea
-          id="email-draft"
-          className="mt-2 w-full min-h-80 border p-3 rounded-lg"
-          placeholder="Your generated email will appear here."
-          value={emailDraft}
-          onChange={(event) => setEmailDraft(event.target.value)}
-        />
-      </div>
-
-      <button
-        type="button"
-        onClick={handleSend}
-        disabled={isSending || !googleStatus?.connected}
-        className="rounded-lg border px-4 py-2 font-medium disabled:opacity-50"
-      >
-        {isSending ? "Sending..." : "Send Email"}
-      </button>
-    </section>
+function StepBadge({ step }: { step: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-6 shrink-0 items-center justify-center rounded-full border border-accent/40 text-xs text-accent font-semibold tabular-nums"
+    >
+      {step}
+    </span>
   );
 }
