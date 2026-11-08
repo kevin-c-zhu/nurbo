@@ -2,7 +2,7 @@
 
 // This file is a Client Component. That means it can use React state
 // (remembering what the user typed) and respond to button clicks.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   formatStudentProfile,
   getServerStudentProfileSnapshot,
@@ -17,6 +17,8 @@ import {
   SparklesIcon,
   SpinnerIcon,
 } from "../components/icons";
+import { formatPersonDetails, type FacultyDetails, type Person } from "../lib/people";
+import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
   enabled: boolean;
@@ -57,6 +59,7 @@ export default function EmailComposer() {
   const [mailNotice, setMailNotice] = useState("");
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [statusError, setStatusError] = useState("");
+  const aboutSectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -94,7 +97,7 @@ export default function EmailComposer() {
       });
   }, []);
 
-  async function handleGenerate() {
+  async function handleGenerate(professionalDetails = aboutProfessional) {
     setErrorMessage("");
 
     if (!aboutYou.trim()) {
@@ -102,7 +105,7 @@ export default function EmailComposer() {
       return;
     }
 
-    if (!aboutProfessional.trim()) {
+    if (!professionalDetails.trim()) {
       setErrorMessage("Please add details about the professional first.");
       return;
     }
@@ -113,7 +116,7 @@ export default function EmailComposer() {
       const response = await fetch("/api/generate-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aboutYou, aboutProfessional }),
+        body: JSON.stringify({ aboutYou, aboutProfessional: professionalDetails }),
       });
 
       const data: unknown = await response.json();
@@ -147,6 +150,19 @@ export default function EmailComposer() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  // Picking someone in the people finder fills in their details and email, then
+  // drafts the email right away. The student can still edit everything.
+  async function handleSelectPerson(person: Person, faculty: FacultyDetails | null) {
+    const details = formatPersonDetails(person, faculty);
+    setAboutProfessional(details);
+    setRecipientEmail(faculty?.email ?? person.email ?? "");
+    setSubjectLine("");
+    setEmailDraft("");
+    setMailNotice("");
+    aboutSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    await handleGenerate(details);
   }
 
   async function handleSend() {
@@ -285,41 +301,17 @@ export default function EmailComposer() {
           <div className="flex items-start gap-3">
             <StepBadge step={1} />
             <div>
-              <label htmlFor="about-professional" className="field-label">
-                About the professional
-              </label>
-              <p className="field-hint">Name, title, company, alma mater, etc.</p>
+              <h2 className="text-sm font-semibold">Find a professional</h2>
+              <p className="field-hint">
+                Chat about who you want to reach, then pick someone to draft an email.
+              </p>
             </div>
           </div>
-          <textarea
-            id="about-professional"
-            className="input mt-4 min-h-36 resize-y xl:min-h-52"
-            placeholder="Example: Jordan Lee, PM at Stripe, Vanderbilt alumnus, Change++ alumnus"
-            value={aboutProfessional}
-            onChange={(event) => setAboutProfessional(event.target.value)}
-          />
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={isLoading}
-              className="btn btn-primary"
-            >
-              {isLoading ? (
-                <>
-                  <SpinnerIcon />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  <SparklesIcon />
-                  Generate email
-                </>
-              )}
-            </button>
-          </div>
+          <PeopleFinder aboutYou={aboutYou} isDrafting={isLoading} onSelect={handleSelectPerson} />
         </section>
+      </div>
 
+      <div className="space-y-6">
         {errorMessage ? (
           <div
             role="alert"
@@ -338,83 +330,124 @@ export default function EmailComposer() {
             <p>{mailNotice}</p>
           </div>
         ) : null}
+
+        <section ref={aboutSectionRef} className="card scroll-mt-6 p-5">
+          <div className="flex items-start gap-3">
+            <StepBadge step={2} />
+            <div>
+              <label htmlFor="about-professional" className="field-label">
+                About the professional
+              </label>
+              <p className="field-hint">
+                Name, title, company, alma mater, etc. Filled in when you pick someone.
+              </p>
+            </div>
+          </div>
+          <textarea
+            id="about-professional"
+            className="input mt-4 min-h-36 resize-y"
+            placeholder="Example: Jordan Lee, PM at Stripe, Vanderbilt alumnus, Change++ alumnus"
+            value={aboutProfessional}
+            onChange={(event) => setAboutProfessional(event.target.value)}
+          />
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void handleGenerate()}
+              disabled={isLoading}
+              className="btn btn-primary"
+            >
+              {isLoading ? (
+                <>
+                  <SpinnerIcon />
+                  Generating…
+                </>
+              ) : (
+                <>
+                  <SparklesIcon />
+                  Generate email
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+
+        <section className="card p-5">
+          <div className="flex items-start gap-3">
+            <StepBadge step={3} />
+            <div>
+              <h2 className="text-sm font-semibold">Review and send</h2>
+              <p className="field-hint">Edit the draft as needed before it goes out.</p>
+            </div>
+          </div>
+
+          <div className="mt-5 space-y-5">
+            <div>
+              <label htmlFor="recipient-email" className="field-label">
+                Professional email
+              </label>
+              <input
+                id="recipient-email"
+                type="email"
+                autoComplete="email"
+                className="input mt-2"
+                placeholder="jordan@example.com"
+                value={recipientEmail}
+                onChange={(event) => setRecipientEmail(event.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="subject-line" className="field-label">
+                Subject line
+              </label>
+              <input
+                id="subject-line"
+                type="text"
+                maxLength={255}
+                className="input mt-2"
+                placeholder="A quick question from a fellow Vanderbilt alum"
+                value={subjectLine}
+                onChange={(event) => setSubjectLine(event.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="email-draft" className="field-label">
+                Tailored email
+              </label>
+              <textarea
+                id="email-draft"
+                className="input mt-2 min-h-80 resize-y leading-relaxed"
+                placeholder="Your generated email will appear here."
+                value={emailDraft}
+                onChange={(event) => setEmailDraft(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="mt-5 flex justify-end border-t border-foreground/10 pt-5">
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={isSending || !googleStatus?.connected}
+              className="btn btn-primary"
+            >
+              {isSending ? (
+                <>
+                  <SpinnerIcon />
+                  Sending…
+                </>
+              ) : (
+                <>
+                  <SendIcon />
+                  Send email
+                </>
+              )}
+            </button>
+          </div>
+        </section>
       </div>
-
-      <section className="card p-5">
-        <div className="flex items-start gap-3">
-          <StepBadge step={2} />
-          <div>
-            <h2 className="text-sm font-semibold">Review and send</h2>
-            <p className="field-hint">Edit the draft as needed before it goes out.</p>
-          </div>
-        </div>
-
-        <div className="mt-5 space-y-5">
-          <div>
-            <label htmlFor="recipient-email" className="field-label">
-              Professional email
-            </label>
-            <input
-              id="recipient-email"
-              type="email"
-              autoComplete="email"
-              className="input mt-2"
-              placeholder="jordan@example.com"
-              value={recipientEmail}
-              onChange={(event) => setRecipientEmail(event.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="subject-line" className="field-label">
-              Subject line
-            </label>
-            <input
-              id="subject-line"
-              type="text"
-              maxLength={255}
-              className="input mt-2"
-              placeholder="A quick question from a fellow Vanderbilt alum"
-              value={subjectLine}
-              onChange={(event) => setSubjectLine(event.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="email-draft" className="field-label">
-              Tailored email
-            </label>
-            <textarea
-              id="email-draft"
-              className="input mt-2 min-h-80 resize-y leading-relaxed"
-              placeholder="Your generated email will appear here."
-              value={emailDraft}
-              onChange={(event) => setEmailDraft(event.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="mt-5 flex justify-end border-t border-foreground/10 pt-5">
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={isSending || !googleStatus?.connected}
-            className="btn btn-primary"
-          >
-            {isSending ? (
-              <>
-                <SpinnerIcon />
-                Sending…
-              </>
-            ) : (
-              <>
-                <SendIcon />
-                Send email
-              </>
-            )}
-          </button>
-        </div>
-      </section>
     </div>
   );
 }

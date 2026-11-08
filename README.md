@@ -49,6 +49,23 @@ Google does not charge a Gmail API fee per message. Google may show an unverifie
 
 Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Today, the app uses one local development identity because it does not yet have login or a persistent production database. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, move the token store to a durable database, and retain server-side token encryption and authorization checks. The local SQLite file is not suitable for ephemeral or multi-instance hosting.
 
+## Finding people to contact
+
+The **Find a professional** chat on the Email page finds real people who match a description such as "Goldman Sachs TMT bankers who went to Vanderbilt." Each message shows up to 5 people, filling in with close partial matches when needed. Picking someone fills in **About the professional** and drafts the email; everything stays editable before sending.
+
+How it works: Gemini turns the conversation into a few web searches, [Tavily](https://tavily.com) runs them, and Gemini picks out the people named in the results. The server then drops anyone whose name doesn't actually appear in a result, and keeps profile links and emails only if they appear in the results too. Links you paste into the chat, such as a department's faculty directory, are read as well.
+
+- **Search setup (free).** Create a free Tavily account and add the key to `.env.local`:
+
+  ```dotenv
+  TAVILY_API_KEY=tvly-your-key
+  ```
+
+  The free plan includes 1,000 credits a month with no credit card; each chat message uses about 2–3. Without a key, the app falls back to Tavily's keyless mode, which is free but rate-limited and meant for light use.
+- **Professors' faculty pages.** When you pick a professor who has a faculty page link, Gemini's URL context tool reads that one page to add their title, research interests, and public email. If the page can't be read or isn't about that person, the draft uses the search results instead.
+- **LinkedIn.** Jetwork never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the app refuses to read them. Each result has a **Find on LinkedIn** link that opens a LinkedIn people search in your own browser.
+- **Verify before sending.** Search results can be wrong or out of date. Gemini's free tier may use prompts to improve Google's products; a billed Gemini project doesn't.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
