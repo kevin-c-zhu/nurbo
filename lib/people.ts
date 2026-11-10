@@ -45,6 +45,14 @@ export type FindPeopleResult = {
   queries: string[];
 };
 
+export type EmailLookup = {
+  email: string | null;
+  score: number | null;
+  verified: boolean;
+  confident: boolean;
+  message: string;
+};
+
 // Jetwork never reads LinkedIn pages or uses them as sources.
 const BLOCKED_SOURCE_DOMAINS = ["linkedin.com", "lnkd.in"];
 
@@ -101,6 +109,17 @@ export function isFindPeopleResult(value: unknown): value is FindPeopleResult {
     value.sources.every(isPersonSource) &&
     Array.isArray(value.queries) &&
     value.queries.every((query) => typeof query === "string")
+  );
+}
+
+export function isEmailLookup(value: unknown): value is EmailLookup {
+  return (
+    isRecord(value) &&
+    isNullableString(value.email) &&
+    (typeof value.score === "number" || value.score === null) &&
+    typeof value.verified === "boolean" &&
+    typeof value.confident === "boolean" &&
+    typeof value.message === "string"
   );
 }
 

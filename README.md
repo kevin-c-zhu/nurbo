@@ -64,7 +64,14 @@ How it works: Gemini turns the conversation into a few web searches, [Tavily](ht
   The free plan includes 1,000 credits a month with no credit card; each chat message uses about 2–3. Without a key, the app falls back to Tavily's keyless mode, which is free but rate-limited and meant for light use.
 - **Professors' faculty pages.** When you pick a professor who has a faculty page link, Gemini's URL context tool reads that one page to add their title, research interests, and public email. If the page can't be read or isn't about that person, the draft uses the search results instead.
 - **LinkedIn.** Jetwork never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the app refuses to read them. Each result has a **Find on LinkedIn** link that opens a LinkedIn people search in your own browser.
-- **Verify before sending.** Search results can be wrong or out of date. Gemini's free tier may use prompts to improve Google's products; a billed Gemini project doesn't.
+- **Finding emails with Hunter.** When you pick someone whose email isn't on their faculty page or another public page, the app asks [Hunter](https://hunter.io) for their most likely work email. Create a free Hunter account and add its API key to `.env.local`:
+
+  ```dotenv
+  HUNTER_API_KEY=your-hunter-api-key
+  ```
+
+  The free plan includes 50 credits a month, and Hunter only charges when it finds an email. The email is filled in only when Hunter verified it or is at least 80% confident; otherwise its best guess is shown under the email field so you can decide. Professors are looked up by their university's email domain and everyone else by company name. Hunter receives the person's name and organization; Jetwork discards the extra details Hunter returns, such as LinkedIn URLs and phone numbers.
+- **Verify before sending.** Search results and found emails can be wrong or out of date. Gemini's free tier may use prompts to improve Google's products; a billed Gemini project doesn't.
 
 ## Learn More
 

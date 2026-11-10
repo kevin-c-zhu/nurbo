@@ -17,7 +17,12 @@ import {
   SparklesIcon,
   SpinnerIcon,
 } from "../components/icons";
-import { formatPersonDetails, type FacultyDetails, type Person } from "../lib/people";
+import {
+  formatPersonDetails,
+  isEmailLookup,
+  type FacultyDetails,
+  type Person,
+} from "../lib/people";
 import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
@@ -59,7 +64,12 @@ export default function EmailComposer() {
   const [mailNotice, setMailNotice] = useState("");
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [statusError, setStatusError] = useState("");
+  const [recipientNote, setRecipientNote] = useState("");
+  const [isFindingEmail, setIsFindingEmail] = useState(false);
   const aboutSectionRef = useRef<HTMLElement>(null);
+  // Counts selections, so an email lookup that finishes after the student has
+  // picked someone else (or typed an email themselves) is ignored.
+  const emailLookupRef = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -155,14 +165,70 @@ export default function EmailComposer() {
   // Picking someone in the people finder fills in their details and email, then
   // drafts the email right away. The student can still edit everything.
   async function handleSelectPerson(person: Person, faculty: FacultyDetails | null) {
+    emailLookupRef.current += 1;
+    const lookup = emailLookupRef.current;
     const details = formatPersonDetails(person, faculty);
+    const knownEmail = faculty?.email ?? person.email;
+
     setAboutProfessional(details);
-    setRecipientEmail(faculty?.email ?? person.email ?? "");
+    setRecipientEmail(knownEmail ?? "");
+    setRecipientNote(
+      faculty?.email ? "From their faculty page." : knownEmail ? "From a public web page." : "",
+    );
+    setIsFindingEmail(false);
     setSubjectLine("");
     setEmailDraft("");
     setMailNotice("");
     aboutSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    await handleGenerate(details);
+
+    // Look up their email at the same time as drafting, if it isn't public.
+    await Promise.all([
+      handleGenerate(details),
+      knownEmail ? null : findEmail(person, faculty, lookup),
+    ]);
+  }
+
+  // Asks Hunter for a work email. Only confident or verified results are filled
+  // in; anything else is explained in the note under the email field.
+  async function findEmail(person: Person, faculty: FacultyDetails | null, lookup: number) {
+    setIsFindingEmail(true);
+    let note: string;
+
+    try {
+      const response = await fetch("/api/find-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: person.name,
+          organization: faculty?.institution || person.organization,
+          pageUrl: faculty?.pageUrl ?? person.profileUrl,
+        }),
+      });
+      const data: unknown = await response.json();
+
+      if (!response.ok || !isEmailLookup(data)) {
+        note =
+          typeof data === "object" && data !== null && "error" in data &&
+          typeof data.error === "string"
+            ? data.error
+            : "Couldn't look up their email.";
+      } else if (data.email && data.confident) {
+        const email = data.email;
+        if (emailLookupRef.current === lookup) setRecipientEmail(email);
+        note = `Found by Hunter (${data.verified ? "verified" : `${data.score}% confident`}). Double-check it before sending.`;
+      } else if (data.email) {
+        note = `Hunter's best guess is ${data.email}, but it's only ${data.score ?? 0}% confident, so it wasn't filled in.`;
+      } else {
+        note = data.message || `Hunter couldn't find an email for ${person.name}. Enter it yourself if you have it.`;
+      }
+    } catch {
+      note = "Couldn't reach the server to look up their email.";
+    }
+
+    if (emailLookupRef.current === lookup) {
+      setRecipientNote(note);
+      setIsFindingEmail(false);
+    }
   }
 
   async function handleSend() {
@@ -393,8 +459,22 @@ export default function EmailComposer() {
                 className="input mt-2"
                 placeholder="jordan@example.com"
                 value={recipientEmail}
-                onChange={(event) => setRecipientEmail(event.target.value)}
+                onChange={(event) => {
+                  // Typing takes over the field from any lookup still running.
+                  emailLookupRef.current += 1;
+                  setRecipientEmail(event.target.value);
+                  setRecipientNote("");
+                  setIsFindingEmail(false);
+                }}
               />
+              {isFindingEmail ? (
+                <p className="field-hint mt-1.5 flex items-center gap-1.5">
+                  <SpinnerIcon className="size-3.5" />
+                  Looking up their email with Hunter…
+                </p>
+              ) : recipientNote ? (
+                <p className="field-hint mt-1.5">{recipientNote}</p>
+              ) : null}
             </div>
 
             <div>
