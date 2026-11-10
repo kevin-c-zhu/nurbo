@@ -6,8 +6,8 @@ export default function Home() {
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-accent">Compose email</h1>
         <p className="mt-1.5 text-sm text-foreground/60">
-          Describe who you&apos;re reaching out to, generate a tailored draft, then review
-          and send it.
+          Tell me who you&apos;d like to meet, pick someone from the results, then review and
+          send.
         </p>
       </header>
 
