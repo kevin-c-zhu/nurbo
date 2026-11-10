@@ -205,26 +205,20 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
         className="relative max-h-[34rem] min-h-64 overflow-y-auto rounded-lg border border-foreground/10 bg-background p-3"
       >
         <ol className="space-y-4" aria-live="polite">
-          <li className="max-w-[95%] rounded-2xl rounded-bl-md border border-foreground/10 bg-foreground/[0.04] px-3.5 py-2.5 text-sm">
-            <p>
-              Who would you like to reach out to? Describe a company, team, role, field, or
-              school, and I&apos;ll search the web for real people.
-            </p>
-            {messages.length === 0 ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {EXAMPLE_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => void search(prompt)}
-                    className="rounded-full border border-foreground/20 px-3 py-1 text-left text-xs text-foreground/80 transition-colors hover:border-accent/50 hover:text-accent"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </li>
+          {messages.length === 0 ? (
+            <li className="flex flex-wrap gap-2">
+              {EXAMPLE_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void search(prompt)}
+                  className="rounded-full border border-foreground/20 px-3 py-1 text-left text-xs text-foreground/80 transition-colors hover:border-accent/50 hover:text-accent"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </li>
+          ) : null}
 
           {messages.map((message, index) =>
             message.role === "user" ? (
@@ -298,7 +292,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
           id="people-search"
           rows={2}
           className="input min-h-0 resize-none"
-          placeholder="Example: Goldman Sachs TMT bankers who went to Vanderbilt"
+          placeholder="Example: Goldman Sachs TMT bankers who went to my school"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={handleKeyDown}

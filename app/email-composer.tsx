@@ -367,9 +367,9 @@ export default function EmailComposer() {
           <div className="flex items-start gap-3">
             <StepBadge step={1} />
             <div>
-              <h2 className="text-sm font-semibold">Find a professional</h2>
+              <h2 className="text-sm font-semibold">Find the professional</h2>
               <p className="field-hint">
-                Chat about who you want to reach, then pick someone to draft an email.
+                Chat about who you want to meet, then pick someone to draft an email for.
               </p>
             </div>
           </div>
