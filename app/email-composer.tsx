@@ -405,7 +405,7 @@ export default function EmailComposer() {
                 About the professional
               </label>
               <p className="field-hint">
-                Name, title, company, alma mater, etc. Filled in when you pick someone.
+                Pick someone from the results to populate their info, or input details manually.
               </p>
             </div>
           </div>
