@@ -442,15 +442,15 @@ export default function EmailComposer() {
           <div className="flex items-start gap-3">
             <StepBadge step={3} />
             <div>
-              <h2 className="text-sm font-semibold">Review and send</h2>
-              <p className="field-hint">Edit the draft as needed before it goes out.</p>
+              <h2 className="text-sm font-semibold">The email</h2>
+              <p className="field-hint">Review for errors, then send.</p>
             </div>
           </div>
 
           <div className="mt-5 space-y-5">
             <div>
               <label htmlFor="recipient-email" className="field-label">
-                Professional email
+                Recipient
               </label>
               <input
                 id="recipient-email"
@@ -486,7 +486,7 @@ export default function EmailComposer() {
                 type="text"
                 maxLength={255}
                 className="input mt-2"
-                placeholder="A quick question from a fellow Vanderbilt alum"
+                placeholder="Fellow Vanderbilt alum — quick question"
                 value={subjectLine}
                 onChange={(event) => setSubjectLine(event.target.value)}
               />
@@ -494,7 +494,7 @@ export default function EmailComposer() {
 
             <div>
               <label htmlFor="email-draft" className="field-label">
-                Tailored email
+                Email body
               </label>
               <textarea
                 id="email-draft"
