@@ -15,7 +15,7 @@ const textFields: {
   key: "study" | "interests";
   label: string;
 }[] = [
-  { key: "study", label: "Major(s) + Minor(s)" },
+  { key: "study", label: "Major(s) and minor(s)" },
   { key: "interests", label: "Career interests" },
 ];
 
