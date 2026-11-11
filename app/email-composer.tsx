@@ -369,7 +369,7 @@ export default function EmailComposer() {
             <div>
               <h2 className="text-sm font-semibold">Find the professional</h2>
               <p className="field-hint">
-                Chat about who you want to meet, then pick someone to draft an email for.
+                Chat about who you want to meet, then pick someone from the results.
               </p>
             </div>
           </div>
