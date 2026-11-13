@@ -23,6 +23,7 @@ import {
   type FacultyDetails,
   type Person,
 } from "../lib/people";
+import { useEmailDraft } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
@@ -54,22 +55,22 @@ export default function EmailComposer() {
     getServerStudentProfileSnapshot,
   );
   const aboutYou = formatStudentProfile(readStudentProfile(savedProfile));
-  const [aboutProfessional, setAboutProfessional] = useState("");
-  const [recipientEmail, setRecipientEmail] = useState("");
-  const [subjectLine, setSubjectLine] = useState("");
-  const [emailDraft, setEmailDraft] = useState("");
+  // These live in EmailDraftProvider so they survive switching pages.
+  const draft = useEmailDraft();
+  const [aboutProfessional, setAboutProfessional] = draft.aboutProfessional;
+  const [recipientEmail, setRecipientEmail] = draft.recipientEmail;
+  const [subjectLine, setSubjectLine] = draft.subjectLine;
+  const [emailDraft, setEmailDraft] = draft.emailDraft;
+  const [recipientNote, setRecipientNote] = draft.recipientNote;
+  const emailLookupRef = draft.emailLookupRef;
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [mailNotice, setMailNotice] = useState("");
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [statusError, setStatusError] = useState("");
-  const [recipientNote, setRecipientNote] = useState("");
   const [isFindingEmail, setIsFindingEmail] = useState(false);
   const aboutSectionRef = useRef<HTMLElement>(null);
-  // Counts selections, so an email lookup that finishes after the student has
-  // picked someone else (or typed an email themselves) is ignored.
-  const emailLookupRef = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

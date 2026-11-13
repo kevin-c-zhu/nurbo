@@ -21,8 +21,9 @@ import {
   SendIcon,
   SpinnerIcon,
 } from "../components/icons";
+import { useEmailDraft } from "./email-draft-provider";
 
-type Message =
+export type Message =
   | { role: "user"; text: string }
   | {
       role: "assistant";
@@ -65,12 +66,15 @@ function toChatTurn(message: Message): ChatTurn {
 }
 
 export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleFinderProps) {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
+  // The chat, typed search, and picked person live in EmailDraftProvider so they
+  // survive switching pages.
+  const draft = useEmailDraft();
+  const [messages, setMessages] = draft.chatMessages;
+  const [input, setInput] = draft.chatInput;
+  const [selectedId, setSelectedId] = draft.selectedPersonId;
   const [isSearching, setIsSearching] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [readingId, setReadingId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const lastMessageRef = useRef<HTMLLIElement>(null);
