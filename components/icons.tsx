@@ -78,6 +78,29 @@ export function TrashIcon(props: IconProps) {
   );
 }
 
+export function SortIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6h11" />
+      <path d="M4 12h8" />
+      <path d="M4 18h5" />
+      <path d="M18 5v14" />
+      <path d="m15 16 3 3 3-3" />
+    </Icon>
+  );
+}
+
+export function ArrowUpDownIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 4v16" />
+      <path d="m3.5 16.5 3.5 3.5 3.5-3.5" />
+      <path d="M17 20V4" />
+      <path d="m13.5 7.5 3.5-3.5 3.5 3.5" />
+    </Icon>
+  );
+}
+
 export function CalendarIcon(props: IconProps) {
   return (
     <Icon {...props}>

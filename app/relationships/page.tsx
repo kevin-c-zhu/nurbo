@@ -2,7 +2,7 @@
 
 // A spreadsheet-style CRM for the people the student is networking with. Every
 // cell is editable in place and changes save automatically in this browser.
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   createRelationship,
   getRelationshipsSnapshot,
@@ -17,9 +17,11 @@ import {
 } from "../../lib/relationships";
 import {
   AlertCircleIcon,
+  ArrowUpDownIcon,
   CalendarIcon,
   ChevronDownIcon,
   PlusIcon,
+  SortIcon,
   TrashIcon,
 } from "../../components/icons";
 
@@ -47,6 +49,23 @@ const statusStyles: Record<RelationshipStatus, { dot: string; text: string }> = 
   strong: { dot: "bg-accent", text: "text-accent" },
   close: { dot: "bg-violet-300", text: "text-violet-300" },
 };
+
+// Higher is more connected; rows without a status rank below all of them.
+function statusRank(status: RelationshipStatus): number {
+  return RELATIONSHIP_STATUSES.findIndex((option) => option.value === status);
+}
+
+type SortOption = {
+  label: string;
+  compare: (a: Relationship, b: Relationship) => number;
+};
+
+// The choices in the Sort menu. To add one, add an entry here. The menu's
+// Reverse button flips whatever order the list is in, so it works for all.
+const sortOptions: SortOption[] = [
+  // Closest connections first; rows without a status go last.
+  { label: "Status", compare: (a, b) => statusRank(b.status) - statusRank(a.status) },
+];
 
 const cellClass =
   "border-r border-b border-foreground/10 p-0 align-top focus-within:bg-accent/[0.04] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent/60";
@@ -81,6 +100,22 @@ export default function RelationshipsPage() {
 
   function updateRow(id: string, field: RelationshipField, value: string) {
     save((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+  }
+
+  // Like sorting in a spreadsheet: reorders the saved rows once, and rows that
+  // compare equal keep their order. If the rows are already in this order,
+  // either way round (e.g. after Reverse), they're left as they are.
+  function sortRows(option: SortOption) {
+    save((current) => {
+      const isSorted = (compare: SortOption["compare"]) =>
+        current.every((row, index) => index === 0 || compare(current[index - 1], row) <= 0);
+      if (isSorted(option.compare) || isSorted((a, b) => option.compare(b, a))) return current;
+      return current.toSorted(option.compare);
+    });
+  }
+
+  function reverseRows() {
+    save((current) => current.toReversed());
   }
 
   function removeRow(row: Relationship) {
@@ -123,7 +158,11 @@ export default function RelationshipsPage() {
         </div>
       ) : null}
 
-      <div className="card mt-8 overflow-hidden">
+      <div className="mt-8 flex justify-end">
+        <SortMenu disabled={!rows || rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
+      </div>
+
+      <div className="card mt-3 overflow-hidden">
         {/* relative keeps the sr-only header label inside this scroll box. */}
         <div className="relative overflow-x-auto">
           <table className="w-full table-fixed border-collapse">
@@ -190,6 +229,99 @@ export default function RelationshipsPage() {
         ) : null}
       </div>
     </main>
+  );
+}
+
+function SortMenu({
+  disabled,
+  onSort,
+  onReverse,
+}: {
+  disabled: boolean;
+  onSort: (option: SortOption) => void;
+  onReverse: () => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Sorting leaves the menu open so the table can be watched as it changes.
+  // It closes when clicking anywhere else or pressing Escape.
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!wrapperRef.current?.contains(event.target as Node)) setIsOpen(false);
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        buttonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        disabled={disabled}
+        aria-expanded={isOpen}
+        aria-controls="sort-options"
+        className="btn btn-secondary px-3 py-1.5 text-xs"
+      >
+        <SortIcon className="size-3.5" />
+        Sort
+        <ChevronDownIcon
+          className={`size-3.5 text-foreground/50 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {isOpen ? (
+        <div
+          id="sort-options"
+          className="absolute top-full right-0 z-10 mt-1.5 w-48 rounded-lg border border-foreground/15 bg-background p-1 shadow-lg shadow-black/40"
+        >
+          <div className="flex items-center justify-between gap-2 pt-0.5 pb-1 pl-2.5">
+            <p className="text-xs font-medium text-foreground/50">Sort by</p>
+            {/* Flips the list's current order. */}
+            <button
+              type="button"
+              onClick={onReverse}
+              aria-label="Reverse the order"
+              title="Reverse"
+              className="flex size-7 items-center justify-center rounded-md text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground focus-visible:outline-none"
+            >
+              <ArrowUpDownIcon className="size-3.5" />
+            </button>
+          </div>
+          <ul>
+            {sortOptions.map((option, index) => (
+              <li key={option.label}>
+                <button
+                  type="button"
+                  autoFocus={index === 0}
+                  aria-label={`Sort by ${option.label.toLowerCase()}`}
+                  onClick={() => onSort(option)}
+                  className="block w-full rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none"
+                >
+                  {option.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
