@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MailIcon, SendIcon, UserIcon } from "./icons";
+import { MailIcon, SendIcon, UserIcon, UsersIcon } from "./icons";
 
 const navLinks = [
   { href: "/", label: "Email", Icon: MailIcon },
+  { href: "/relationships", label: "Relationships", Icon: UsersIcon },
   { href: "/profile", label: "Profile", Icon: UserIcon },
 ];
 
@@ -13,7 +14,7 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex items-center justify-between gap-4 border-b border-foreground/10 bg-foreground/[0.02] px-4 py-3 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-5">
+    <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-foreground/10 bg-foreground/[0.02] px-4 py-3 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-5">
       <Link
         href="/"
         className="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-accent"
