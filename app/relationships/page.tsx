@@ -21,8 +21,10 @@ import {
   CalendarIcon,
   ChevronDownIcon,
   PlusIcon,
+  SearchIcon,
   SortIcon,
   TrashIcon,
+  XIcon,
 } from "../../components/icons";
 
 const columns: {
@@ -70,6 +72,35 @@ const sortOptions: SortOption[] = [
   { label: "Last contacted", compare: (a, b) => b.lastContacted.localeCompare(a.lastContacted) },
 ];
 
+function isInOrder(rows: Relationship[], compare: SortOption["compare"]): boolean {
+  return rows.every((row, index) => index === 0 || compare(rows[index - 1], row) <= 0);
+}
+
+const searchableFields: RelationshipField[] = [
+  "name",
+  "company",
+  "position",
+  "school",
+  "contact",
+  "notes",
+];
+
+type Search = {
+  // What's typed in the box.
+  input: string;
+  // What was searched for when Enter was last pressed.
+  query: string;
+  // The rows that matched then, plus people added since, so rows don't vanish
+  // while being edited. null shows everyone.
+  shownIds: string[] | null;
+};
+
+const NO_SEARCH: Search = { input: "", query: "", shownIds: null };
+
+// Kept outside the page so a search is still applied after visiting another
+// page and coming back. A full reload clears it, like the Email page.
+let savedSearch = NO_SEARCH;
+
 const cellClass =
   "border-r border-b border-foreground/10 p-0 align-top focus-within:bg-accent/[0.04] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent/60";
 
@@ -85,6 +116,32 @@ export default function RelationshipsPage() {
   const rows = useMemo(() => (saved === null ? null : readRelationships(saved)), [saved]);
   const [newRowId, setNewRowId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [search, setSearch] = useState(() => savedSearch);
+
+  useEffect(() => {
+    savedSearch = search;
+  }, [search]);
+
+  const shownIds = search.shownIds;
+  const visibleRows = useMemo(
+    () => (rows && shownIds ? rows.filter((row) => shownIds.includes(row.id)) : rows),
+    [rows, shownIds],
+  );
+
+  // Runs when Enter is pressed. An empty search shows everyone again.
+  function runSearch() {
+    const query = search.input.trim();
+    if (!query) {
+      setSearch(NO_SEARCH);
+      return;
+    }
+
+    const needle = query.toLowerCase();
+    const matches = (rows ?? []).filter((row) =>
+      searchableFields.some((field) => row[field].toLowerCase().includes(needle)),
+    );
+    setSearch({ input: search.input, query, shownIds: matches.map((row) => row.id) });
+  }
 
   function save(change: (current: Relationship[]) => Relationship[]) {
     try {
@@ -98,6 +155,10 @@ export default function RelationshipsPage() {
   function addRow() {
     const row = createRelationship();
     setNewRowId(row.id);
+    // Show the new person even while a search is applied.
+    setSearch((current) =>
+      current.shownIds ? { ...current, shownIds: [...current.shownIds, row.id] } : current,
+    );
     save((current) => [...current, row]);
   }
 
@@ -105,20 +166,32 @@ export default function RelationshipsPage() {
     save((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
   }
 
-  // Like sorting in a spreadsheet: reorders the saved rows once, and rows that
-  // compare equal keep their order. If the rows are already in this order,
-  // either way round (e.g. after Reverse), they're left as they are.
-  function sortRows(option: SortOption) {
+  // Sort and Reverse only reorder the rows on screen (everyone, when there's no
+  // search). They go back into the same positions, so rows hidden by a search
+  // stay exactly where they were.
+  function reorderOnScreen(reorder: (rows: Relationship[]) => Relationship[]) {
     save((current) => {
-      const isSorted = (compare: SortOption["compare"]) =>
-        current.every((row, index) => index === 0 || compare(current[index - 1], row) <= 0);
-      if (isSorted(option.compare) || isSorted((a, b) => option.compare(b, a))) return current;
-      return current.toSorted(option.compare);
+      if (!shownIds) return reorder(current);
+      const isOnScreen = (row: Relationship) => shownIds.includes(row.id);
+      const reordered = reorder(current.filter(isOnScreen));
+      let next = 0;
+      return current.map((row) => (isOnScreen(row) ? reordered[next++] : row));
+    });
+  }
+
+  // Like sorting in a spreadsheet: reorders the rows once, and rows that
+  // compare equal keep their order. If they're already in the opposite order
+  // (e.g. after Reverse), that direction is kept so they don't flip.
+  function sortRows(option: SortOption) {
+    const reversed: SortOption["compare"] = (a, b) => option.compare(b, a);
+    reorderOnScreen((rows) => {
+      const keepReversed = !isInOrder(rows, option.compare) && isInOrder(rows, reversed);
+      return rows.toSorted(keepReversed ? reversed : option.compare);
     });
   }
 
   function reverseRows() {
-    save((current) => current.toReversed());
+    reorderOnScreen((rows) => rows.toReversed());
   }
 
   function removeRow(row: Relationship) {
@@ -139,8 +212,9 @@ export default function RelationshipsPage() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-          {rows && rows.length > 0 ? (
+          {rows && visibleRows && rows.length > 0 ? (
             <p className="text-sm text-foreground/60 tabular-nums">
+              {shownIds ? `${visibleRows.length} of ` : ""}
               {rows.length} {rows.length === 1 ? "person" : "people"}
             </p>
           ) : null}
@@ -161,7 +235,14 @@ export default function RelationshipsPage() {
         </div>
       ) : null}
 
-      <div className="mt-8 flex justify-end">
+      <div className="mt-8 flex items-center justify-between gap-3">
+        <SearchBox
+          value={search.input}
+          canClear={Boolean(search.input || shownIds)}
+          onChange={(input) => setSearch((current) => ({ ...current, input }))}
+          onSearch={runSearch}
+          onClear={() => setSearch(NO_SEARCH)}
+        />
         <SortMenu disabled={!rows || rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
       </div>
 
@@ -192,7 +273,7 @@ export default function RelationshipsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows?.map((row, index) => (
+              {visibleRows?.map((row, index) => (
                 <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
                   {columns.map((column) => (
                     <td key={column.key} className={cellClass}>
@@ -229,9 +310,66 @@ export default function RelationshipsPage() {
               is going.
             </p>
           </div>
+        ) : rows && visibleRows?.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <p className="text-sm font-semibold">No matches for &ldquo;{search.query}&rdquo;</p>
+            <p className="field-hint">Try a different search, or clear it to see everyone.</p>
+          </div>
         ) : null}
       </div>
     </main>
+  );
+}
+
+function SearchBox({
+  value,
+  canClear,
+  onChange,
+  onSearch,
+  onClear,
+}: {
+  value: string;
+  canClear: boolean;
+  onChange: (value: string) => void;
+  onSearch: () => void;
+  onClear: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSearch();
+      }}
+      className="relative w-full max-w-64"
+    >
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground/40" />
+      <input
+        ref={inputRef}
+        type="text"
+        enterKeyHint="search"
+        aria-label="Search relationships"
+        placeholder="Search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="input py-1.5 pr-8 pl-8 leading-4"
+      />
+      {canClear ? (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            onClear();
+            inputRef.current?.focus();
+          }}
+          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-foreground/50 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <XIcon className="size-3.5" />
+        </button>
+      ) : null}
+    </form>
   );
 }
 
