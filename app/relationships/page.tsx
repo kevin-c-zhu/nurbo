@@ -65,6 +65,9 @@ type SortOption = {
 const sortOptions: SortOption[] = [
   // Closest connections first; rows without a status go last.
   { label: "Status", compare: (a, b) => statusRank(b.status) - statusRank(a.status) },
+  // Most recent first. Dates are YYYY-MM-DD, so they sort as text, and rows
+  // without a date ("") go last.
+  { label: "Last contacted", compare: (a, b) => b.lastContacted.localeCompare(a.lastContacted) },
 ];
 
 const cellClass =
