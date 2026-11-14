@@ -34,9 +34,9 @@ const columns: {
   { key: "position", label: "Position", kind: "text", width: "w-34" },
   { key: "school", label: "School", kind: "text", width: "w-28" },
   { key: "contact", label: "Contact", kind: "text", width: "w-46" },
-  { key: "status", label: "Status", kind: "status", width: "w-31" },
+  { key: "status", label: "Status", kind: "status", width: "w-26" },
   { key: "lastContacted", label: "Last contacted", kind: "date", width: "w-28" },
-  { key: "notes", label: "Notes", kind: "notes", width: "w-36" },
+  { key: "notes", label: "Notes", kind: "notes", width: "w-41" },
 ];
 
 const statusStyles: Record<RelationshipStatus, { dot: string; text: string }> = {

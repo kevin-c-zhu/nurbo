@@ -2,9 +2,10 @@
 // localStorage, the same way the profile is.
 import { isRecord } from "./people";
 
-// Ordered from least to most connected.
+// Ordered from least to most connected. "contacted" is shown as "Sent"; the
+// stored value kept its original name so saved rows keep their status.
 export const RELATIONSHIP_STATUSES = [
-  { value: "contacted", label: "Contacted" },
+  { value: "contacted", label: "Sent" },
   { value: "met", label: "Met" },
   { value: "warm", label: "Warm" },
   { value: "strong", label: "Strong" },
