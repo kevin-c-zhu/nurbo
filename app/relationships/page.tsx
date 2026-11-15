@@ -15,15 +15,20 @@ import {
   type RelationshipField,
   type RelationshipStatus,
 } from "../../lib/relationships";
+import { relationshipsFromCsv, relationshipsToCsv } from "../../lib/relationships-csv";
 import {
   AlertCircleIcon,
   ArrowUpDownIcon,
   CalendarIcon,
+  CheckCircleIcon,
   ChevronDownIcon,
+  DownloadIcon,
+  FileIcon,
   PlusIcon,
   SearchIcon,
   SortIcon,
   TrashIcon,
+  UploadIcon,
   XIcon,
 } from "../../components/icons";
 
@@ -101,6 +106,71 @@ const NO_SEARCH: Search = { input: "", query: "", shownIds: null };
 // page and coming back. A full reload clears it, like the Email page.
 let savedSearch = NO_SEARCH;
 
+function countPeople(count: number): string {
+  return `${count} ${count === 1 ? "person" : "people"}`;
+}
+
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+// A CSV that's been read and is waiting for the student to choose whether to
+// add it to their list or replace their list with it.
+type PendingImport = { fileName: string; relationships: Relationship[] };
+
+function downloadFile(fileName: string, contents: string, type: string) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  // Give the browser a moment to start the download before letting go of it.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Today as YYYY-MM-DD in the student's own time zone.
+function todayStamp(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+// Open/closed state for a dropdown menu. It closes when clicking anywhere
+// outside it, or on Escape, which also puts focus back on its button.
+function useDropdown() {
+  const [isOpen, setIsOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!wrapperRef.current?.contains(event.target as Node)) setIsOpen(false);
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        buttonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  return { isOpen, setIsOpen, wrapperRef, buttonRef };
+}
+
+const menuClass =
+  "absolute top-full right-0 z-10 mt-1.5 rounded-lg border border-foreground/15 bg-background p-1 shadow-lg shadow-black/40";
+
+const menuItemClass =
+  "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40";
+
 const cellClass =
   "border-r border-b border-foreground/10 p-0 align-top focus-within:bg-accent/[0.04] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent/60";
 
@@ -116,6 +186,8 @@ export default function RelationshipsPage() {
   const rows = useMemo(() => (saved === null ? null : readRelationships(saved)), [saved]);
   const [newRowId, setNewRowId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [search, setSearch] = useState(() => savedSearch);
 
   useEffect(() => {
@@ -143,12 +215,71 @@ export default function RelationshipsPage() {
     setSearch({ input: search.input, query, shownIds: matches.map((row) => row.id) });
   }
 
-  function save(change: (current: Relationship[]) => Relationship[]) {
+  // Returns whether the change was saved.
+  function save(change: (current: Relationship[]) => Relationship[]): boolean {
+    setNotice("");
     try {
       updateRelationships(change);
       setErrorMessage("");
+      return true;
     } catch {
       setErrorMessage("Could not save your changes in this browser.");
+      return false;
+    }
+  }
+
+  // Exports only the people on screen, so a search can export a group.
+  function exportCsv() {
+    if (!visibleRows || visibleRows.length === 0) return;
+    downloadFile(
+      `jetwork-relationships-${todayStamp()}.csv`,
+      relationshipsToCsv(visibleRows),
+      "text/csv;charset=utf-8",
+    );
+  }
+
+  async function importCsv(file: File) {
+    setNotice("");
+    if (file.size > MAX_IMPORT_BYTES) {
+      setErrorMessage("That file is too big. CSV files up to 5 MB can be imported.");
+      return;
+    }
+
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setErrorMessage("Couldn't read that file. Please try again.");
+      return;
+    }
+
+    const result = relationshipsFromCsv(text);
+    if ("error" in result) {
+      setErrorMessage(result.error);
+      return;
+    }
+
+    setErrorMessage("");
+    const pending = { fileName: file.name, relationships: result.relationships };
+    // With nobody in the list yet, there's nothing to ask about.
+    if (!rows || rows.length === 0) finishImport(pending, "add");
+    else setPendingImport(pending);
+  }
+
+  function finishImport({ fileName, relationships }: PendingImport, mode: "add" | "replace") {
+    setPendingImport(null);
+    // Clear any search so the imported people can be seen.
+    setSearch(NO_SEARCH);
+    const didSave = save((current) =>
+      mode === "add" ? [...current, ...relationships] : relationships,
+    );
+    if (didSave) {
+      const people = countPeople(relationships.length);
+      setNotice(
+        mode === "add"
+          ? `Appended the ${people} from ${fileName}.`
+          : `Replaced your list with the ${people} from ${fileName}.`,
+      );
     }
   }
 
@@ -215,15 +346,32 @@ export default function RelationshipsPage() {
           {rows && visibleRows && rows.length > 0 ? (
             <p className="text-sm text-foreground/60 tabular-nums">
               {shownIds ? `${visibleRows.length} of ` : ""}
-              {rows.length} {rows.length === 1 ? "person" : "people"}
+              {countPeople(rows.length)}
             </p>
           ) : null}
-          <button type="button" onClick={addRow} className="btn btn-primary">
-            <PlusIcon />
-            Add person
-          </button>
+          <div className="flex items-center gap-2">
+            <FileMenu
+              exportCount={visibleRows?.length ?? 0}
+              isFiltered={Boolean(shownIds)}
+              onImport={(file) => void importCsv(file)}
+              onExport={exportCsv}
+            />
+            <button type="button" onClick={addRow} className="btn btn-primary">
+              <PlusIcon />
+              Add person
+            </button>
+          </div>
         </div>
       </header>
+
+      {pendingImport ? (
+        <ImportDialog
+          pending={pendingImport}
+          onAdd={() => finishImport(pendingImport, "add")}
+          onReplace={() => finishImport(pendingImport, "replace")}
+          onCancel={() => setPendingImport(null)}
+        />
+      ) : null}
 
       {errorMessage ? (
         <div
@@ -232,6 +380,15 @@ export default function RelationshipsPage() {
         >
           <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
           <p>{errorMessage}</p>
+        </div>
+      ) : null}
+      {notice ? (
+        <div
+          role="status"
+          className="mt-6 flex gap-2.5 rounded-lg border border-accent/25 bg-accent/10 px-4 py-3 text-sm text-accent"
+        >
+          <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
+          <p>{notice}</p>
         </div>
       ) : null}
 
@@ -382,32 +539,8 @@ function SortMenu({
   onSort: (option: SortOption) => void;
   onReverse: () => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
   // Sorting leaves the menu open so the table can be watched as it changes.
-  // It closes when clicking anywhere else or pressing Escape.
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!wrapperRef.current?.contains(event.target as Node)) setIsOpen(false);
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-        buttonRef.current?.focus();
-      }
-    }
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen]);
+  const { isOpen, setIsOpen, wrapperRef, buttonRef } = useDropdown();
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -428,10 +561,7 @@ function SortMenu({
       </button>
 
       {isOpen ? (
-        <div
-          id="sort-options"
-          className="absolute top-full right-0 z-10 mt-1.5 w-48 rounded-lg border border-foreground/15 bg-background p-1 shadow-lg shadow-black/40"
-        >
+        <div id="sort-options" className={`${menuClass} w-48`}>
           <div className="flex items-center justify-between gap-2 pt-0.5 pb-1 pl-2.5">
             <p className="text-xs font-medium text-foreground/50">Sort by</p>
             {/* Flips the list's current order. */}
@@ -463,6 +593,138 @@ function SortMenu({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function FileMenu({
+  exportCount,
+  isFiltered,
+  onImport,
+  onExport,
+}: {
+  exportCount: number;
+  isFiltered: boolean;
+  onImport: (file: File) => void;
+  onExport: () => void;
+}) {
+  const { isOpen, setIsOpen, wrapperRef, buttonRef } = useDropdown();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        aria-controls="file-options"
+        className="btn btn-secondary py-[7px]"
+      >
+        <FileIcon />
+        File
+        <ChevronDownIcon
+          className={`size-3.5 text-foreground/50 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Clear the picker so choosing the same file again still works.
+          event.target.value = "";
+          if (file) onImport(file);
+        }}
+      />
+
+      {isOpen ? (
+        <div id="file-options" className={`${menuClass} w-52`}>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              setIsOpen(false);
+              fileInputRef.current?.click();
+            }}
+            className={menuItemClass}
+          >
+            <UploadIcon className="size-4 text-foreground/60" />
+            Import CSV
+          </button>
+          <button
+            type="button"
+            disabled={exportCount === 0}
+            onClick={() => {
+              setIsOpen(false);
+              onExport();
+            }}
+            className={menuItemClass}
+          >
+            <DownloadIcon className="size-4 text-foreground/60" />
+            Export CSV
+            {isFiltered ? (
+              <span className="ml-auto text-xs text-foreground/50 tabular-nums">
+                {exportCount} shown
+              </span>
+            ) : null}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ImportDialog({
+  pending,
+  onAdd,
+  onReplace,
+  onCancel,
+}: {
+  pending: PendingImport;
+  onAdd: () => void;
+  onReplace: () => void;
+  onCancel: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const count = pending.relationships.length;
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      // Fires on Escape.
+      onClose={onCancel}
+      aria-labelledby="import-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-foreground/15 bg-background p-6 text-foreground shadow-2xl shadow-black/50 backdrop:bg-black/60"
+    >
+      <h2 id="import-title" className="text-base font-semibold wrap-anywhere">
+        {pending.fileName}
+      </h2>
+      <p className="mt-1.5 text-sm text-foreground/60">
+        Append {count === 1 ? "this person" : `these ${count} people`} to your list, or replace
+        your current list with them?
+      </p>
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="btn px-3 text-foreground/70 hover:text-foreground"
+        >
+          Cancel
+        </button>
+        <button type="button" onClick={onReplace} className="btn btn-secondary py-[7px]">
+          Replace
+        </button>
+        <button type="button" autoFocus onClick={onAdd} className="btn btn-primary">
+          Append
+        </button>
+      </div>
+    </dialog>
   );
 }
 
