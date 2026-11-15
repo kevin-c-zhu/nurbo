@@ -2,7 +2,14 @@
 
 // A spreadsheet-style CRM for the people the student is networking with. Every
 // cell is editable in place and changes save automatically in this browser.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   createRelationship,
   getRelationshipsSnapshot,
@@ -116,6 +123,12 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 // add it to their list or replace their list with it.
 type PendingImport = { fileName: string; relationships: Relationship[] };
 
+// The person just removed and where they were in the full list, so Undo can
+// put them back in the same spot.
+type RemovedRow = { row: Relationship; index: number };
+
+const UNDO_MS = 8000;
+
 function downloadFile(fileName: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const link = document.createElement("a");
@@ -184,10 +197,13 @@ export default function RelationshipsPage() {
     getServerRelationshipsSnapshot,
   );
   const rows = useMemo(() => (saved === null ? null : readRelationships(saved)), [saved]);
-  const [newRowId, setNewRowId] = useState<string | null>(null);
+  // The row whose Name cell gets focus when it appears: a newly added person,
+  // or one brought back with Undo.
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [removed, setRemoved] = useState<RemovedRow | null>(null);
   const [search, setSearch] = useState(() => savedSearch);
 
   useEffect(() => {
@@ -268,6 +284,9 @@ export default function RelationshipsPage() {
 
   function finishImport({ fileName, relationships }: PendingImport, mode: "add" | "replace") {
     setPendingImport(null);
+    // The import shows its own message, and after a Replace there's no list
+    // left to put a removed person back into.
+    setRemoved(null);
     // Clear any search so the imported people can be seen.
     setSearch(NO_SEARCH);
     const didSave = save((current) =>
@@ -285,12 +304,19 @@ export default function RelationshipsPage() {
 
   function addRow() {
     const row = createRelationship();
-    setNewRowId(row.id);
-    // Show the new person even while a search is applied.
-    setSearch((current) =>
-      current.shownIds ? { ...current, shownIds: [...current.shownIds, row.id] } : current,
-    );
+    setFocusRowId(row.id);
+    showDuringSearch(row.id);
     save((current) => [...current, row]);
+  }
+
+  // Keeps a person on screen while a search is applied, even if they don't
+  // match it.
+  function showDuringSearch(id: string) {
+    setSearch((current) =>
+      current.shownIds && !current.shownIds.includes(id)
+        ? { ...current, shownIds: [...current.shownIds, id] }
+        : current,
+    );
   }
 
   function updateRow(id: string, field: RelationshipField, value: string) {
@@ -325,12 +351,31 @@ export default function RelationshipsPage() {
     reorderOnScreen((rows) => rows.toReversed());
   }
 
+  // Removes right away, with an Undo bar instead of an "Are you sure?" popup.
+  // Only the latest removal can be undone. Blank rows don't get the bar, since
+  // there's nothing in them to lose.
   function removeRow(row: Relationship) {
+    const index = rows?.findIndex((item) => item.id === row.id) ?? -1;
+    const didSave = save((current) => current.filter((item) => item.id !== row.id));
+    if (!didSave) return;
+
     const hasContent = columns.some(({ key }) => row[key]);
-    if (hasContent && !window.confirm(`Remove ${row.name || "this person"} from your relationships?`)) {
-      return;
-    }
-    save((current) => current.filter((item) => item.id !== row.id));
+    if (hasContent && index !== -1) setRemoved({ row, index });
+  }
+
+  function undoRemove() {
+    if (!removed) return;
+    const { row, index } = removed;
+    const didSave = save((current) =>
+      current.some((item) => item.id === row.id)
+        ? current
+        : current.toSpliced(Math.min(index, current.length), 0, row),
+    );
+    if (!didSave) return;
+
+    setRemoved(null);
+    showDuringSearch(row.id);
+    setFocusRowId(row.id);
   }
 
   return (
@@ -438,7 +483,7 @@ export default function RelationshipsPage() {
                         row={row}
                         column={column}
                         label={`${column.label}, ${row.name || `row ${index + 1}`}`}
-                        autoFocus={column.key === "name" && row.id === newRowId}
+                        autoFocus={column.key === "name" && row.id === focusRowId}
                         onChange={(value) => updateRow(row.id, column.key, value)}
                       />
                     </td>
@@ -474,7 +519,72 @@ export default function RelationshipsPage() {
           </div>
         ) : null}
       </div>
+
+      {removed ? (
+        <UndoBar
+          // A new key restarts the countdown when someone else is removed.
+          key={removed.row.id}
+          message={`Removed ${removed.row.name.trim() || "an unnamed person"}.`}
+          onUndo={undoRemove}
+          onDismiss={() => setRemoved(null)}
+        />
+      ) : null}
     </main>
+  );
+}
+
+// Floats at the bottom of the screen, centered over the page (beside the
+// sidebar on wide screens). It goes away after 8 seconds; while the mouse is
+// over it or it has focus, it waits, and the 8 seconds start over after.
+function UndoBar({
+  message,
+  onUndo,
+  onDismiss,
+}: {
+  message: string;
+  onUndo: () => void;
+  onDismiss: () => void;
+}) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+  const isPaused = isHovered || hasFocus;
+  // Reads the latest onDismiss without restarting the countdown on every render.
+  const dismiss = useEffectEvent(onDismiss);
+
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = setTimeout(() => dismiss(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [isPaused]);
+
+  return (
+    <div
+      role="status"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setHasFocus(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
+      }}
+      className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-lg border border-foreground/15 bg-background py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/40 transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none md:left-[calc(50%+7.5rem)] md:max-w-[calc(100vw-17rem)]"
+    >
+      <p className="min-w-0 truncate pr-2">{message}</p>
+      <button
+        type="button"
+        onClick={onUndo}
+        className="shrink-0 rounded-md px-2.5 py-1 font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={onDismiss}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/50 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground focus-visible:outline-none"
+      >
+        <XIcon className="size-3.5" />
+      </button>
+    </div>
   );
 }
 
