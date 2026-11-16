@@ -29,6 +29,19 @@ export type Relationship = {
 
 export type RelationshipField = Exclude<keyof Relationship, "id">;
 
+// What Gemini reads out of "About the professional" when an email is sent
+// from the Email page (see /api/relationship-details).
+export type RelationshipDetails = Pick<
+  Relationship,
+  "name" | "company" | "position" | "school" | "notes"
+>;
+
+const DETAIL_FIELDS = ["name", "company", "position", "school", "notes"] as const;
+
+export function isRelationshipDetails(value: unknown): value is RelationshipDetails {
+  return isRecord(value) && DETAIL_FIELDS.every((field) => typeof value[field] === "string");
+}
+
 const RELATIONSHIPS_STORAGE_KEY = "jetwork.relationships";
 const RELATIONSHIPS_UPDATED_EVENT = "jetwork-relationships-updated";
 
@@ -76,6 +89,66 @@ export function updateRelationships(change: (rows: Relationship[]) => Relationsh
   const next = change(readRelationships(getRelationshipsSnapshot()));
   window.localStorage.setItem(RELATIONSHIPS_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(RELATIONSHIPS_UPDATED_EVENT));
+}
+
+// Today as YYYY-MM-DD in the student's own time zone.
+export function todayStamp(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+// The Contact cell can hold more than one thing, like an email and a phone
+// number, so this looks for the address among them.
+function hasEmail(contact: string, email: string): boolean {
+  return contact.toLowerCase().split(/[\s,;]+/).includes(email.toLowerCase());
+}
+
+// Called after an email is sent from the Email page. If someone on the list
+// already has that address, their row is updated: Last contacted becomes today
+// and a blank status becomes Sent (a closer status is kept). Otherwise a new
+// row is added. Returns the row's id. Throws if the browser won't let us save.
+export function recordSentEmail(email: string): string {
+  const today = todayStamp();
+  const existing = readRelationships(getRelationshipsSnapshot()).find((row) =>
+    hasEmail(row.contact, email),
+  );
+
+  if (existing) {
+    updateRelationships((rows) =>
+      rows.map((row) =>
+        row.id === existing.id
+          ? { ...row, status: row.status || "contacted", lastContacted: today }
+          : row,
+      ),
+    );
+    return existing.id;
+  }
+
+  const row: Relationship = {
+    ...createRelationship(),
+    contact: email,
+    status: "contacted",
+    lastContacted: today,
+  };
+  updateRelationships((rows) => [...rows, row]);
+  return row.id;
+}
+
+// Fills in only the row's blank cells, so nothing the student typed is
+// replaced. Does nothing if the row has been removed.
+export function fillBlankCells(id: string, details: RelationshipDetails) {
+  updateRelationships((rows) =>
+    rows.map((row) => {
+      if (row.id !== id) return row;
+      const filled = { ...row };
+      for (const field of DETAIL_FIELDS) {
+        if (!filled[field].trim() && details[field]) filled[field] = details[field];
+      }
+      return filled;
+    }),
+  );
 }
 
 function readString(value: unknown): string {

@@ -20,9 +20,11 @@ import {
 import {
   formatPersonDetails,
   isEmailLookup,
+  isRecord,
   type FacultyDetails,
   type Person,
 } from "../lib/people";
+import { fillBlankCells, isRelationshipDetails, recordSentEmail } from "../lib/relationships";
 import { useEmailDraft } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
@@ -232,6 +234,46 @@ export default function EmailComposer() {
     }
   }
 
+  // Adds the person to the Relationships page, or updates their row if their
+  // email is already there. The row is saved right away with the email, Sent
+  // and today's date; Gemini fills in the rest in the background. Returns the
+  // message to show.
+  function addToRelationships(email: string, about: string): string {
+    let id: string;
+    try {
+      id = recordSentEmail(email);
+    } catch {
+      return "Email sent, but they couldn't be added to Relationships.";
+    }
+
+    const notice = "Email sent.";
+    if (about.trim()) void fillInDetails(id, about, notice);
+    return notice;
+  }
+
+  // Only blank cells are filled, so anything typed on the Relationships page
+  // in the meantime is kept.
+  async function fillInDetails(id: string, about: string, notice: string) {
+    try {
+      const response = await fetch("/api/relationship-details", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aboutProfessional: about }),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok || !isRecord(data) || !isRelationshipDetails(data.details)) {
+        throw new Error("No details");
+      }
+      fillBlankCells(id, data.details);
+    } catch {
+      setMailNotice((current) =>
+        current === notice
+          ? "Email sent, but their details couldn't be added to Relationships."
+          : current,
+      );
+    }
+  }
+
   async function handleSend() {
     setErrorMessage("");
     setMailNotice("");
@@ -246,13 +288,18 @@ export default function EmailComposer() {
       return;
     }
 
+    // Kept from the moment Send is clicked, in case the fields change while
+    // the email is sending.
+    const recipient = recipientEmail.trim();
+    const about = aboutProfessional;
+
     setIsSending(true);
     try {
       const response = await fetch("/api/send-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          recipientEmail: recipientEmail.trim(),
+          recipientEmail: recipient,
           subject: subjectLine.trim(),
           body: emailDraft.trim(),
         }),
@@ -269,7 +316,7 @@ export default function EmailComposer() {
         return;
       }
 
-      setMailNotice("Email sent.");
+      setMailNotice(addToRelationships(recipient, about));
     } catch {
       setErrorMessage("Could not reach the server. Is npm run dev still running?");
     } finally {

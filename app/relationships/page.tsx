@@ -17,6 +17,7 @@ import {
   readRelationships,
   RELATIONSHIP_STATUSES,
   subscribeToRelationships,
+  todayStamp,
   updateRelationships,
   type Relationship,
   type RelationshipField,
@@ -140,14 +141,6 @@ function downloadFile(fileName: string, contents: string, type: string) {
   link.click();
   // Give the browser a moment to start the download before letting go of it.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// Today as YYYY-MM-DD in the student's own time zone.
-function todayStamp(): string {
-  const today = new Date();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${today.getFullYear()}-${month}-${day}`;
 }
 
 // Open/closed state for a dropdown menu. It closes when clicking anywhere
