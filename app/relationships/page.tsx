@@ -27,7 +27,6 @@ import {
   AlertCircleIcon,
   ArrowUpDownIcon,
   CalendarIcon,
-  CheckCircleIcon,
   ChevronDownIcon,
   DownloadIcon,
   FileIcon,
@@ -127,7 +126,11 @@ type PendingImport = { fileName: string; relationships: Relationship[] };
 // put them back in the same spot.
 type RemovedRow = { row: Relationship; index: number };
 
-const UNDO_MS = 8000;
+// What the bar at the bottom of the screen says. Only the newest message
+// shows. `removed` is set when it's about a removal, which adds an Undo button.
+type BarMessage = { id: string; text: string; removed?: RemovedRow };
+
+const BAR_MS = 8000;
 
 function downloadFile(fileName: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
@@ -201,9 +204,8 @@ export default function RelationshipsPage() {
   // or one brought back with Undo.
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
-  const [notice, setNotice] = useState("");
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [removed, setRemoved] = useState<RemovedRow | null>(null);
+  const [barMessage, setBarMessage] = useState<BarMessage | null>(null);
   const [search, setSearch] = useState(() => savedSearch);
 
   useEffect(() => {
@@ -233,7 +235,6 @@ export default function RelationshipsPage() {
 
   // Returns whether the change was saved.
   function save(change: (current: Relationship[]) => Relationship[]): boolean {
-    setNotice("");
     try {
       updateRelationships(change);
       setErrorMessage("");
@@ -255,7 +256,6 @@ export default function RelationshipsPage() {
   }
 
   async function importCsv(file: File) {
-    setNotice("");
     if (file.size > MAX_IMPORT_BYTES) {
       setErrorMessage("That file is too big. CSV files up to 5 MB can be imported.");
       return;
@@ -284,9 +284,6 @@ export default function RelationshipsPage() {
 
   function finishImport({ fileName, relationships }: PendingImport, mode: "add" | "replace") {
     setPendingImport(null);
-    // The import shows its own message, and after a Replace there's no list
-    // left to put a removed person back into.
-    setRemoved(null);
     // Clear any search so the imported people can be seen.
     setSearch(NO_SEARCH);
     const didSave = save((current) =>
@@ -294,11 +291,15 @@ export default function RelationshipsPage() {
     );
     if (didSave) {
       const people = countPeople(relationships.length);
-      setNotice(
-        mode === "add"
-          ? `Appended the ${people} from ${fileName}.`
-          : `Replaced your list with the ${people} from ${fileName}.`,
-      );
+      // Replaces any Undo bar, so a removed person can't be put back into a
+      // list that's since been replaced.
+      setBarMessage({
+        id: crypto.randomUUID(),
+        text:
+          mode === "add"
+            ? `Appended the ${people} from ${fileName}.`
+            : `Replaced your list with the ${people} from ${fileName}.`,
+      });
     }
   }
 
@@ -360,10 +361,17 @@ export default function RelationshipsPage() {
     if (!didSave) return;
 
     const hasContent = columns.some(({ key }) => row[key]);
-    if (hasContent && index !== -1) setRemoved({ row, index });
+    if (hasContent && index !== -1) {
+      setBarMessage({
+        id: crypto.randomUUID(),
+        text: `Removed ${row.name.trim() || "an unnamed person"}.`,
+        removed: { row, index },
+      });
+    }
   }
 
   function undoRemove() {
+    const removed = barMessage?.removed;
     if (!removed) return;
     const { row, index } = removed;
     const didSave = save((current) =>
@@ -373,7 +381,7 @@ export default function RelationshipsPage() {
     );
     if (!didSave) return;
 
-    setRemoved(null);
+    setBarMessage(null);
     showDuringSearch(row.id);
     setFocusRowId(row.id);
   }
@@ -425,15 +433,6 @@ export default function RelationshipsPage() {
         >
           <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
           <p>{errorMessage}</p>
-        </div>
-      ) : null}
-      {notice ? (
-        <div
-          role="status"
-          className="mt-6 flex gap-2.5 rounded-lg border border-accent/25 bg-accent/10 px-4 py-3 text-sm text-accent"
-        >
-          <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
-          <p>{notice}</p>
         </div>
       ) : null}
 
@@ -520,13 +519,13 @@ export default function RelationshipsPage() {
         ) : null}
       </div>
 
-      {removed ? (
-        <UndoBar
-          // A new key restarts the countdown when someone else is removed.
-          key={removed.row.id}
-          message={`Removed ${removed.row.name.trim() || "an unnamed person"}.`}
-          onUndo={undoRemove}
-          onDismiss={() => setRemoved(null)}
+      {barMessage ? (
+        <MessageBar
+          // A new key restarts the countdown for each new message.
+          key={barMessage.id}
+          message={barMessage.text}
+          onUndo={barMessage.removed ? undoRemove : undefined}
+          onDismiss={() => setBarMessage(null)}
         />
       ) : null}
     </main>
@@ -536,13 +535,14 @@ export default function RelationshipsPage() {
 // Floats at the bottom of the screen, centered over the page (beside the
 // sidebar on wide screens). It goes away after 8 seconds; while the mouse is
 // over it or it has focus, it waits, and the 8 seconds start over after.
-function UndoBar({
+// The Undo button shows only when there's something to undo.
+function MessageBar({
   message,
   onUndo,
   onDismiss,
 }: {
   message: string;
-  onUndo: () => void;
+  onUndo?: () => void;
   onDismiss: () => void;
 }) {
   const [isHovered, setIsHovered] = useState(false);
@@ -553,7 +553,7 @@ function UndoBar({
 
   useEffect(() => {
     if (isPaused) return;
-    const timer = setTimeout(() => dismiss(), UNDO_MS);
+    const timer = setTimeout(() => dismiss(), BAR_MS);
     return () => clearTimeout(timer);
   }, [isPaused]);
 
@@ -568,14 +568,17 @@ function UndoBar({
       }}
       className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-lg border border-foreground/15 bg-background py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/40 transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none md:left-[calc(50%+7.5rem)] md:max-w-[calc(100vw-17rem)]"
     >
-      <p className="min-w-0 truncate pr-2">{message}</p>
-      <button
-        type="button"
-        onClick={onUndo}
-        className="shrink-0 rounded-md px-2.5 py-1 font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
-      >
-        Undo
-      </button>
+      {/* Wraps instead of cutting off, so long file names stay readable. */}
+      <p className="min-w-0 py-1 pr-2 wrap-anywhere">{message}</p>
+      {onUndo ? (
+        <button
+          type="button"
+          onClick={onUndo}
+          className="shrink-0 rounded-md px-2.5 py-1 font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
+        >
+          Undo
+        </button>
+      ) : null}
       <button
         type="button"
         aria-label="Dismiss"
