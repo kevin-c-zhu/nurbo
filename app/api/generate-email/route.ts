@@ -1,6 +1,8 @@
 // This file is a Route Handler. When the browser sends a POST request to
 // /api/generate-email, Next.js runs the POST function below on the server.
 
+import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
+
 export async function POST(request: Request) {
   const body = await request.json();
   const aboutYou = typeof body.aboutYou === "string" ? body.aboutYou.trim() : "";
@@ -11,22 +13,6 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "Both about-you and about-the-professional text are required." },
       { status: 400 },
-    );
-  }
-
-  // The API key lives in .env.local so it is never sent to the browser.
-  // Create that file in the project root with:
-  // GEMINI_API_KEY=your-key-from-google-ai-studio
-  // Then restart `npm run dev`.
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    return Response.json(
-      {
-        error:
-          "Missing GEMINI_API_KEY. Add it to a .env.local file in the project folder, then restart the dev server.",
-      },
-      { status: 500 },
     );
   }
 
@@ -49,17 +35,10 @@ Rules:
 - Do not invent facts that were not provided.
 - Sound like a student, not a salesperson.`;
 
-  // Google AI Studio keys work with this Gemini REST endpoint.
-  // You can swap the model name in AI Studio if you prefer another one.
-  const geminiResponse = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
+  let generatedEmail: string;
+  try {
+    generatedEmail = getCandidateText(
+      await generateContent({
         systemInstruction: {
           parts: [
             {
@@ -77,21 +56,16 @@ Rules:
           temperature: 0.7,
         },
       }),
-    },
-  );
-
-  const geminiData = await geminiResponse.json();
-
-  if (!geminiResponse.ok) {
-    const geminiError =
-      geminiData?.error?.message || "Gemini could not generate the email.";
-    return Response.json({ error: geminiError }, { status: 500 });
+    );
+  } catch (error: unknown) {
+    return Response.json(
+      {
+        error:
+          error instanceof GeminiError ? error.message : "Gemini could not generate the email.",
+      },
+      { status: 500 },
+    );
   }
-
-  const generatedEmail = geminiData.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => part.text ?? "")
-    .join("")
-    .trim();
 
   if (!generatedEmail) {
     return Response.json({ error: "The AI returned an empty email." }, { status: 500 });

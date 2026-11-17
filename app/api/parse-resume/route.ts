@@ -2,6 +2,8 @@
 // /api/parse-resume, Next.js runs the POST function below on the server and asks
 // Gemini to pull the student's experience out of it.
 
+import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
+
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 export async function POST(request: Request) {
@@ -32,19 +34,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "The resume must be a PDF file." }, { status: 400 });
   }
 
-  // The API key lives in .env.local so it is never sent to the browser.
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    return Response.json(
-      {
-        error:
-          "Missing GEMINI_API_KEY. Add it to a .env.local file in the project folder, then restart the dev server.",
-      },
-      { status: 500 },
-    );
-  }
-
   const prompt = `Extract the student's experience from the attached resume.
 
 Rules:
@@ -56,15 +45,10 @@ Rules:
 - If the resume lists no experience, reply with exactly: NONE`;
 
   // Gemini reads PDFs directly when they are sent as inline data.
-  const geminiResponse = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
+  let experience: string;
+  try {
+    experience = getCandidateText(
+      await generateContent({
         contents: [
           {
             role: "user",
@@ -83,21 +67,13 @@ Rules:
           temperature: 0.2,
         },
       }),
-    },
-  );
-
-  const geminiData = await geminiResponse.json();
-
-  if (!geminiResponse.ok) {
-    const geminiError =
-      geminiData?.error?.message || "Gemini could not read the resume.";
-    return Response.json({ error: geminiError }, { status: 500 });
+    );
+  } catch (error: unknown) {
+    return Response.json(
+      { error: error instanceof GeminiError ? error.message : "Gemini could not read the resume." },
+      { status: 500 },
+    );
   }
-
-  const experience = geminiData.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => part.text ?? "")
-    .join("")
-    .trim();
 
   if (!experience || experience === "NONE") {
     return Response.json(
