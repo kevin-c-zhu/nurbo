@@ -25,10 +25,10 @@ function clean(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, maxLength) : "";
 }
 
-// generateContent already switches models when one is busy, but sometimes every
-// model answers "high demand" (503) for a moment. This runs in the background
-// after the email is sent, so it can afford to wait and try again (after 1.5
-// seconds, then 3) before giving up.
+// generateContent already switches models when one is busy and goes through
+// them once more after a short wait, but a "high demand" (503) spike can last
+// longer than that. This runs in the background after the email is sent, so it
+// can afford to wait and try again (after 1.5 seconds, then 3) before giving up.
 const RETRY_DELAYS_MS = [1500, 3000];
 
 async function generateWithRetry(body: object) {

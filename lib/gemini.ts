@@ -3,11 +3,23 @@
 
 // Tried in order. When a model is overloaded ("high demand", 503) or over its
 // rate limit (429), the next one usually isn't, since each model has its own
-// capacity and limits. A slightly weaker answer beats no answer. The last one
-// is a bigger model that's slower and costs more per request, so it's only used
-// when both Lite models are busy.
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"];
+// capacity and limits. A slightly weaker answer beats no answer. The third is a
+// bigger model that's slower and costs more per request, so it's only used when
+// both Lite models are busy. The last is an older generation, kept as a spare
+// because it's less in demand. It's a preview model, so when Google retires it,
+// replace it with another older model that still works (the 2.5 models are
+// already closed to new users).
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3-flash-preview",
+];
 const FALLBACK_STATUSES = [429, 503];
+
+// Demand spikes often hit every model at once but usually pass within seconds,
+// so when all of them are busy, wait this long and go through the list once more.
+const RETRY_DELAY_MS = 1500;
 
 export type GeminiCandidate = {
   content?: { parts?: { text?: string }[] };
@@ -35,14 +47,18 @@ export async function generateContent(body: object): Promise<GeminiCandidate> {
   }
 
   let lastError: unknown;
-  for (const model of GEMINI_MODELS) {
-    try {
-      return await generateWithModel(model, apiKey, body);
-    } catch (error: unknown) {
-      if (!(error instanceof GeminiError) || !FALLBACK_STATUSES.includes(error.status)) {
-        throw error;
+  for (const delay of [0, RETRY_DELAY_MS]) {
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+
+    for (const model of GEMINI_MODELS) {
+      try {
+        return await generateWithModel(model, apiKey, body);
+      } catch (error: unknown) {
+        if (!(error instanceof GeminiError) || !FALLBACK_STATUSES.includes(error.status)) {
+          throw error;
+        }
+        lastError = error;
       }
-      lastError = error;
     }
   }
   throw lastError;
