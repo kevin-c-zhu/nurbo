@@ -57,6 +57,8 @@ const columns: {
 
 const statusStyles: Record<RelationshipStatus, { dot: string; text: string }> = {
   "": { dot: "", text: "text-foreground/35" },
+  // A hollow dot: picked, but not emailed yet.
+  target: { dot: "border border-foreground/50", text: "text-foreground/60" },
   contacted: { dot: "bg-foreground/45", text: "text-foreground/75" },
   met: { dot: "bg-sky-300", text: "text-sky-300" },
   warm: { dot: "bg-amber-300", text: "text-amber-300" },

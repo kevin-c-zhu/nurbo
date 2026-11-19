@@ -2,9 +2,12 @@
 // localStorage, the same way the profile is.
 import { isRecord } from "./people";
 
-// Ordered from least to most connected. "contacted" is shown as "Sent"; the
-// stored value kept its original name so saved rows keep their status.
+// Ordered from least to most connected; sorting by status relies on this order.
+// "target" is someone the student plans to email but hasn't yet. "contacted" is
+// shown as "Sent"; the stored value kept its original name so saved rows keep
+// their status.
 export const RELATIONSHIP_STATUSES = [
+  { value: "target", label: "Target" },
   { value: "contacted", label: "Sent" },
   { value: "met", label: "Met" },
   { value: "warm", label: "Warm" },
@@ -105,50 +108,97 @@ function hasEmail(contact: string, email: string): boolean {
   return contact.toLowerCase().split(/[\s,;]+/).includes(email.toLowerCase());
 }
 
-// Called after an email is sent from the Email page. If someone on the list
-// already has that address, their row is updated: Last contacted becomes today
-// and a blank status becomes Sent (a closer status is kept). Otherwise a new
-// row is added. Returns the row's id. Throws if the browser won't let us save.
-export function recordSentEmail(email: string): string {
-  const today = todayStamp();
-  const existing = readRelationships(getRelationshipsSnapshot()).find((row) =>
-    hasEmail(row.contact, email),
-  );
-
-  if (existing) {
-    updateRelationships((rows) =>
-      rows.map((row) =>
-        row.id === existing.id
-          ? { ...row, status: row.status || "contacted", lastContacted: today }
-          : row,
-      ),
-    );
-    return existing.id;
-  }
-
-  const row: Relationship = {
-    ...createRelationship(),
-    contact: email,
-    status: "contacted",
-    lastContacted: today,
-  };
-  updateRelationships((rows) => [...rows, row]);
-  return row.id;
+function hasAnyEmail(contact: string): boolean {
+  return /\S@\S/.test(contact);
 }
 
-// Fills in only the row's blank cells, so nothing the student typed is
-// replaced. Does nothing if the row has been removed.
-export function fillBlankCells(id: string, details: RelationshipDetails) {
-  updateRelationships((rows) =>
-    rows.map((row) => {
-      if (row.id !== id) return row;
-      const filled = { ...row };
-      for (const field of DETAIL_FIELDS) {
-        if (!filled[field].trim() && details[field]) filled[field] = details[field];
-      }
-      return filled;
-    }),
+// Words only, ignoring case, accents and punctuation: "José O'Neil" and
+// "jose o neil" match.
+function nameKey(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .join(" ");
+}
+
+// Companies match when either is blank or one contains the other as whole
+// words, so "Goldman Sachs" matches "Goldman" and "Goldman Sachs & Co.", but
+// "Meta" doesn't match "Metalab".
+function sameCompany(a: string, b: string): boolean {
+  const x = nameKey(a);
+  const y = nameKey(b);
+  return !x || !y || ` ${x} `.includes(` ${y} `) || ` ${y} `.includes(` ${x} `);
+}
+
+// Emailing someone moves a blank or Target status to Sent; a closer one is kept.
+function statusAfterSending(status: RelationshipStatus): RelationshipStatus {
+  return status === "" || status === "target" ? "contacted" : status;
+}
+
+const NO_DETAILS: RelationshipDetails = { name: "", company: "", position: "", school: "", notes: "" };
+
+// Fills in only the row's blank cells, so nothing the student typed is replaced.
+function fillBlanks(row: Relationship, details: RelationshipDetails): Relationship {
+  const filled = { ...row };
+  for (const field of DETAIL_FIELDS) {
+    if (!filled[field].trim() && details[field].trim()) filled[field] = details[field];
+  }
+  return filled;
+}
+
+// The one row that is this person by name, for when no one on the list has
+// their email. Only rows without an email count (like a Target added by name),
+// the companies must agree when both are known, and two or more matches count
+// as none, so different people are never merged.
+function findSamePersonByName(
+  rows: Relationship[],
+  details: RelationshipDetails,
+): Relationship | undefined {
+  const name = nameKey(details.name);
+  if (!name) return undefined;
+
+  const matches = rows.filter(
+    (row) =>
+      !hasAnyEmail(row.contact) &&
+      nameKey(row.name) === name &&
+      sameCompany(row.company, details.company),
   );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// Called after an email is sent from the Email page, with the details Gemini
+// read from "About the professional" (null when there were none or they
+// couldn't be read). It saves once, so the person never shows up twice: the
+// row that has that email is updated, or else the same person listed by name
+// without an email (see findSamePersonByName), or else a new row is added. The
+// row gets the email, today's date and Sent (a closer status is kept), and its
+// blank cells are filled from the details. Throws if the browser won't let us
+// save.
+export function recordSentEmail(email: string, details: RelationshipDetails | null) {
+  const today = todayStamp();
+  const found = details ?? NO_DETAILS;
+
+  updateRelationships((rows) => {
+    const match =
+      rows.find((row) => hasEmail(row.contact, email)) ?? findSamePersonByName(rows, found);
+
+    if (!match) {
+      const row = { ...createRelationship(), contact: email, status: "contacted" as const, lastContacted: today };
+      return [...rows, fillBlanks(row, found)];
+    }
+
+    const contact = hasEmail(match.contact, email)
+      ? match.contact
+      : [match.contact.trim(), email].filter(Boolean).join(", ");
+    const updated = fillBlanks(
+      { ...match, contact, status: statusAfterSending(match.status), lastContacted: today },
+      found,
+    );
+    return rows.map((row) => (row.id === match.id ? updated : row));
+  });
 }
 
 function readString(value: unknown): string {

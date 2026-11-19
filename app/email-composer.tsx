@@ -24,7 +24,11 @@ import {
   type FacultyDetails,
   type Person,
 } from "../lib/people";
-import { fillBlankCells, isRelationshipDetails, recordSentEmail } from "../lib/relationships";
+import {
+  isRelationshipDetails,
+  recordSentEmail,
+  type RelationshipDetails,
+} from "../lib/relationships";
 import { useEmailDraft } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
@@ -234,44 +238,46 @@ export default function EmailComposer() {
     }
   }
 
-  // Adds the person to the Relationships page, or updates their row if their
-  // email is already there. The row is saved right away with the email, Sent
-  // and today's date; Gemini fills in the rest in the background. Returns the
-  // message to show.
-  function addToRelationships(email: string, about: string): string {
-    let id: string;
-    try {
-      id = recordSentEmail(email);
-    } catch {
-      return "Email sent, but they couldn't be added to Relationships.";
+  // Gemini reads "About the professional" for the Relationships columns.
+  // Throws if it can't.
+  async function readDetails(about: string): Promise<RelationshipDetails> {
+    const response = await fetch("/api/relationship-details", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ aboutProfessional: about }),
+    });
+    const data: unknown = await response.json();
+    if (!response.ok || !isRecord(data) || !isRelationshipDetails(data.details)) {
+      throw new Error("No details");
     }
-
-    const notice = "Email sent.";
-    if (about.trim()) void fillInDetails(id, about, notice);
-    return notice;
+    return data.details;
   }
 
-  // Only blank cells are filled, so anything typed on the Relationships page
-  // in the meantime is kept.
-  async function fillInDetails(id: string, about: string, notice: string) {
-    try {
-      const response = await fetch("/api/relationship-details", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aboutProfessional: about }),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok || !isRecord(data) || !isRelationshipDetails(data.details)) {
-        throw new Error("No details");
+  // Runs in the background after an email is sent. It waits for Gemini to read
+  // "About the professional", then saves once (see recordSentEmail): their
+  // existing row is updated, found by email or by name (like a Target), or a
+  // complete new row is added, so no half-filled row shows up first. If the
+  // details can't be read, they're still added with just their email. Only
+  // blank cells are filled, so anything typed on the Relationships page in the
+  // meantime is kept. Changes the notice only if a step fails.
+  async function addToRelationships(email: string, about: string, notice: string) {
+    let details: RelationshipDetails | null = null;
+    let failure = "";
+    if (about.trim()) {
+      try {
+        details = await readDetails(about);
+      } catch {
+        failure = "Email sent, but their details couldn't be added to Relationships.";
       }
-      fillBlankCells(id, data.details);
-    } catch {
-      setMailNotice((current) =>
-        current === notice
-          ? "Email sent, but their details couldn't be added to Relationships."
-          : current,
-      );
     }
+
+    try {
+      recordSentEmail(email, details);
+    } catch {
+      failure = "Email sent, but they couldn't be added to Relationships.";
+    }
+
+    if (failure) setMailNotice((current) => (current === notice ? failure : current));
   }
 
   async function handleSend() {
@@ -316,7 +322,9 @@ export default function EmailComposer() {
         return;
       }
 
-      setMailNotice(addToRelationships(recipient, about));
+      const notice = "Email sent.";
+      setMailNotice(notice);
+      void addToRelationships(recipient, about, notice);
     } catch {
       setErrorMessage("Could not reach the server. Is npm run dev still running?");
     } finally {
