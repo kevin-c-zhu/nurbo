@@ -60,7 +60,7 @@ export async function GET(request: Request) {
       throw new Error("Google OAuth configuration is incomplete.");
     }
 
-    saveGoogleMailboxTokens({
+    await saveGoogleMailboxTokens({
       userId: getLocalUserId(),
       providerAccountId: account.id,
       email: account.email,

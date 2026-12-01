@@ -1,7 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { getDatabase } from "../db";
 
 const LOCAL_USER_ID = "local-development-user";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -25,6 +23,16 @@ type MailboxTokens = {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
+};
+
+// A row of the mailbox_connections table (see db/migrations). The tokens are
+// stored encrypted.
+type MailboxRow = {
+  provider_account_id: string;
+  email: string;
+  access_token: string;
+  refresh_token: string;
+  expires_at: Date;
 };
 
 type TokenResponse = {
@@ -76,29 +84,14 @@ function getEncryptionKey(): Buffer {
   return key;
 }
 
-function withDatabase<T>(action: (database: DatabaseSync) => T): T {
-  const dataDirectory = resolve(process.cwd(), ".data");
-  mkdirSync(dataDirectory, { recursive: true });
-
-  const database = new DatabaseSync(resolve(dataDirectory, "jetwork.sqlite"));
-  try {
-    database.exec("PRAGMA busy_timeout = 5000");
-    database.exec(`
-      CREATE TABLE IF NOT EXISTS mailbox_connections (
-        user_id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        provider_account_id TEXT NOT NULL,
-        email TEXT NOT NULL,
-        access_token TEXT NOT NULL,
-        refresh_token TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      )
-    `);
-    return action(database);
-  } finally {
-    database.close();
-  }
+async function findGoogleMailbox(userId: string): Promise<MailboxRow | undefined> {
+  const { rows } = await getDatabase().query<MailboxRow>(
+    `SELECT provider_account_id, email, access_token, refresh_token, expires_at
+     FROM mailbox_connections
+     WHERE user_id = $1 AND provider = 'google'`,
+    [userId],
+  );
+  return rows[0];
 }
 
 function encrypt(value: string): string {
@@ -134,53 +127,39 @@ function decrypt(value: string): string {
   }
 }
 
-export function getConnectedEmail(userId: string): string | null {
-  return withDatabase((database) => {
-    const row = database
-      .prepare("SELECT email FROM mailbox_connections WHERE user_id = ? AND provider = ?")
-      .get(userId, "google");
-    return row && typeof row.email === "string" ? row.email : null;
-  });
+export async function getConnectedEmail(userId: string): Promise<string | null> {
+  return (await findGoogleMailbox(userId))?.email ?? null;
 }
 
-export function saveGoogleMailboxTokens(tokens: MailboxTokens): void {
-  withDatabase((database) => {
-    database
-      .prepare(`
-        INSERT INTO mailbox_connections (
-          user_id, provider, provider_account_id, email, access_token,
-          refresh_token, expires_at, updated_at
-        ) VALUES (?, 'google', ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
-          provider = excluded.provider,
-          provider_account_id = excluded.provider_account_id,
-          email = excluded.email,
-          access_token = excluded.access_token,
-          refresh_token = excluded.refresh_token,
-          expires_at = excluded.expires_at,
-          updated_at = excluded.updated_at
-      `)
-      .run(
-        tokens.userId,
-        tokens.providerAccountId,
-        tokens.email,
-        encrypt(tokens.accessToken),
-        encrypt(tokens.refreshToken),
-        tokens.expiresAt,
-        Date.now(),
-      );
-  });
+export async function saveGoogleMailboxTokens(tokens: MailboxTokens): Promise<void> {
+  await getDatabase().query(
+    `INSERT INTO mailbox_connections (
+       user_id, provider, provider_account_id, email, access_token, refresh_token, expires_at
+     ) VALUES ($1, 'google', $2, $3, $4, $5, $6)
+     ON CONFLICT (user_id) DO UPDATE SET
+       provider = excluded.provider,
+       provider_account_id = excluded.provider_account_id,
+       email = excluded.email,
+       access_token = excluded.access_token,
+       refresh_token = excluded.refresh_token,
+       expires_at = excluded.expires_at,
+       updated_at = now()`,
+    [
+      tokens.userId,
+      tokens.providerAccountId,
+      tokens.email,
+      encrypt(tokens.accessToken),
+      encrypt(tokens.refreshToken),
+      new Date(tokens.expiresAt),
+    ],
+  );
 }
 
 export async function disconnectMailbox(userId: string): Promise<boolean> {
   let revoked = true;
-  const row = withDatabase((database) =>
-    database
-      .prepare("SELECT refresh_token FROM mailbox_connections WHERE user_id = ? AND provider = ?")
-      .get(userId, "google"),
-  );
+  const row = await findGoogleMailbox(userId);
 
-  if (row && typeof row.refresh_token === "string") {
+  if (row) {
     try {
       const response = await fetch(GOOGLE_TOKEN_REVOKE_ENDPOINT, {
         method: "POST",
@@ -197,11 +176,10 @@ export async function disconnectMailbox(userId: string): Promise<boolean> {
     }
   }
 
-  withDatabase((database) => {
-    database
-      .prepare("DELETE FROM mailbox_connections WHERE user_id = ? AND provider = ?")
-      .run(userId, "google");
-  });
+  await getDatabase().query(
+    "DELETE FROM mailbox_connections WHERE user_id = $1 AND provider = 'google'",
+    [userId],
+  );
   return revoked;
 }
 
@@ -234,37 +212,19 @@ export async function getGoogleAccessToken(userId: string): Promise<string> {
     throw new Error("Gmail is not configured. Follow the setup steps in the README.");
   }
 
-  const row = withDatabase((database) =>
-    database
-      .prepare(`
-        SELECT provider_account_id, email, access_token, refresh_token, expires_at
-        FROM mailbox_connections
-        WHERE user_id = ? AND provider = ?
-      `)
-      .get(userId, "google"),
-  );
+  const row = await findGoogleMailbox(userId);
   if (!row) {
     throw new Error("Connect a Google account before sending email.");
   }
 
-  if (
-    typeof row.access_token !== "string" ||
-    typeof row.refresh_token !== "string" ||
-    typeof row.expires_at !== "number" ||
-    typeof row.provider_account_id !== "string" ||
-    typeof row.email !== "string"
-  ) {
-    throw new Error("Stored Google connection is invalid. Reconnect the account.");
-  }
-
   const accessToken = decrypt(row.access_token);
   const refreshToken = decrypt(row.refresh_token);
-  if (row.expires_at > Date.now() + 60_000) {
+  if (row.expires_at.getTime() > Date.now() + 60_000) {
     return accessToken;
   }
 
   const tokens = await exchangeRefreshToken(config, refreshToken);
-  saveGoogleMailboxTokens({
+  await saveGoogleMailboxTokens({
     userId,
     providerAccountId: row.provider_account_id,
     email: row.email,

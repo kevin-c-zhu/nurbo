@@ -20,13 +20,33 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Database (Neon Postgres)
+
+Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's the connected Gmail account's tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
+
+1. Sign in to Neon and pull the connection strings into `.env.local`:
+
+   ```bash
+   npx neon@latest login
+   npx neon@latest env pull
+   ```
+
+   This adds `DATABASE_URL`, the pooled connection the app uses, and `DATABASE_URL_UNPOOLED`, the direct connection used for schema changes.
+2. Create or update the tables:
+
+   ```bash
+   npm run db:migrate
+   ```
+
+   This applies the SQL files in `db/migrations` in order and records each in a `schema_migrations` table, so running it again only applies new files. To change the schema, add a new numbered file instead of editing an applied one.
+
 ## Sending email with Gmail
 
 The email composer can connect to a Google account and send the reviewed subject and body from its Gmail mailbox. It requests the `gmail.send` permission and basic OpenID email identity; Gmail message content is sent through the Gmail API.
 
 ### Local setup
 
-This first version is for one local developer account. It stores Google access and refresh tokens encrypted in `.data/jetwork.sqlite`; the encryption key stays in `.env.local`. Keep both private and back them up together if you need to preserve the connection.
+This first version is for one local developer account. It stores Google access and refresh tokens encrypted in the `mailbox_connections` table of the Neon database (set it up first; see above); the encryption key stays in `.env.local`. The stored tokens can only be read with that key, so keep it private and back it up if you need to preserve the connection.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create or select a project and enable the **Gmail API**.
 2. Configure the OAuth consent screen. For personal testing, choose **External**, set the publishing status to **Testing**, and add your Google account as a test user.
@@ -47,7 +67,7 @@ Google does not charge a Gmail API fee per message. Google may show an unverifie
 
 ### Account and deployment boundary
 
-Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Today, the app uses one local development identity because it does not yet have login or a persistent production database. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, move the token store to a durable database, and retain server-side token encryption and authorization checks. The local SQLite file is not suitable for ephemeral or multi-instance hosting.
+Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Today, the app uses one local development identity because it does not yet have login. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, and retain server-side token encryption and authorization checks.
 
 ## Finding people to contact
 

@@ -19,7 +19,7 @@ export async function GET() {
 
   try {
     const configured = Boolean(getGoogleConfig() && hasEncryptionKey());
-    const email = configured ? getConnectedEmail(getLocalUserId()) : null;
+    const email = configured ? await getConnectedEmail(getLocalUserId()) : null;
     return Response.json(
       { enabled: true, configured, connected: Boolean(email), email },
       { headers: { "Cache-Control": "no-store" } },
