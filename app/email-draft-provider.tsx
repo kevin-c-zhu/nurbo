@@ -1,9 +1,9 @@
 "use client";
 
 // Holds what the student has entered on the Email page so it's still there
-// after they visit another page and come back. This provider lives in the root
-// layout, which stays mounted during in-app navigation; a full reload still
-// starts fresh.
+// after they visit another page and come back. This provider lives in the
+// layout the app's pages share (app/(app)/layout.tsx), which stays mounted
+// during in-app navigation; a full reload still starts fresh.
 import {
   createContext,
   useContext,

@@ -22,8 +22,8 @@ import {
   type Relationship,
   type RelationshipField,
   type RelationshipStatus,
-} from "../../lib/relationships";
-import { relationshipsFromCsv, relationshipsToCsv } from "../../lib/relationships-csv";
+} from "../../../lib/relationships";
+import { relationshipsFromCsv, relationshipsToCsv } from "../../../lib/relationships-csv";
 import {
   AlertCircleIcon,
   ArrowUpDownIcon,
@@ -37,7 +37,7 @@ import {
   TrashIcon,
   UploadIcon,
   XIcon,
-} from "../../components/icons";
+} from "../../../components/icons";
 
 const columns: {
   key: RelationshipField;

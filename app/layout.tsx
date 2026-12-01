@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Sidebar from "../components/sidebar";
-import { EmailDraftProvider } from "./email-draft-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,14 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-screen font-sans">
-        <div className="min-h-screen md:flex">
-          <Sidebar />
-          <div className="min-w-0 flex-1">
-            <EmailDraftProvider>{children}</EmailDraftProvider>
-          </div>
-        </div>
-      </body>
+      <body className="min-h-screen font-sans">{children}</body>
     </html>
   );
 }

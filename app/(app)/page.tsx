@@ -1,4 +1,4 @@
-import EmailComposer from "./email-composer";
+import EmailComposer from "../email-composer";
 
 export default function Home() {
   return (

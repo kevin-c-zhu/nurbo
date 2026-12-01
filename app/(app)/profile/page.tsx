@@ -8,8 +8,8 @@ import {
   saveStudentProfile,
   subscribeToStudentProfile,
   type StudentProfile,
-} from "../../lib/profile";
-import { ChevronDownIcon, SpinnerIcon, UploadIcon } from "../../components/icons";
+} from "../../../lib/profile";
+import { ChevronDownIcon, SpinnerIcon, UploadIcon } from "../../../components/icons";
 
 const textFields: {
   key: "study" | "interests";
