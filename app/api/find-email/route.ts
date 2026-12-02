@@ -3,6 +3,7 @@
 // likely work email. Hunter only charges a credit when it finds one.
 
 import { isEmailAddress, isRecord, type EmailLookup } from "../../../lib/people";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 const HUNTER_EMAIL_FINDER_ENDPOINT = "https://api.hunter.io/v2/email-finder";
 
@@ -38,6 +39,8 @@ function notFound(message = ""): EmailLookup {
 }
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   const body: unknown = await request.json().catch(() => null);
   const name = isRecord(body) ? clean(body.name, 120) : "";
   const company = isRecord(body) ? clean(body.organization, 200).split(",")[0].trim() : "";

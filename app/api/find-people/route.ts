@@ -14,6 +14,7 @@ import {
   type Person,
   type PersonSource,
 } from "../../../lib/people";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 import { TavilyError, readPages, searchWeb, type WebResult } from "../../../lib/tavily";
 
 const MAX_TURNS = 12;
@@ -317,6 +318,8 @@ function readExcludeNames(value: unknown): string[] {
 }
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   const body: unknown = await request.json().catch(() => null);
   const turns = isRecord(body) ? readTurns(body.messages) : null;
   if (!isRecord(body) || !turns) {

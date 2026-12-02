@@ -6,6 +6,7 @@
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { isRecord } from "../../../lib/people";
 import type { RelationshipDetails } from "../../../lib/relationships";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 const DETAILS_SCHEMA = {
   type: "object",
@@ -44,6 +45,8 @@ async function generateWithRetry(body: object) {
 }
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   const body: unknown = await request.json().catch(() => null);
   const aboutProfessional =
     isRecord(body) && typeof body.aboutProfessional === "string"

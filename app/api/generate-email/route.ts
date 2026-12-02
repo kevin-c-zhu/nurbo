@@ -2,8 +2,11 @@
 // /api/generate-email, Next.js runs the POST function below on the server.
 
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   const body = await request.json();
   const aboutYou = typeof body.aboutYou === "string" ? body.aboutYou.trim() : "";
   const aboutProfessional =

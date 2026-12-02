@@ -9,6 +9,7 @@ import {
   isRecord,
   type FacultyDetails,
 } from "../../../lib/people";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 const FACULTY_SCHEMA = {
   type: "object",
@@ -57,6 +58,8 @@ function clean(value: unknown, maxLength: number): string {
 }
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   const body: unknown = await request.json().catch(() => null);
   const url = isRecord(body) ? readUrl(body.url) : null;
   const name = isRecord(body) ? clean(body.name, 120) : "";

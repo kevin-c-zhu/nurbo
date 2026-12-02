@@ -3,10 +3,13 @@
 // Gemini to pull the student's experience out of it.
 
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 export async function POST(request: Request) {
+  if (!(await getSignedInUser())) return signInRequired();
+
   // Reject oversized uploads before reading the whole body into memory.
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > MAX_RESUME_BYTES + 64 * 1024) {
