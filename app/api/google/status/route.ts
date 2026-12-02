@@ -1,9 +1,9 @@
 import {
   getConnectedEmail,
   getGoogleConfig,
-  getLocalUserId,
   hasEncryptionKey,
 } from "../../../../lib/email/google";
+import { getSignedInUser, signInRequired } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 
@@ -18,8 +18,11 @@ export async function GET() {
   }
 
   try {
+    const user = await getSignedInUser();
+    if (!user) return signInRequired();
+
     const configured = Boolean(getGoogleConfig() && hasEncryptionKey());
-    const email = configured ? await getConnectedEmail(getLocalUserId()) : null;
+    const email = configured ? await getConnectedEmail(user.id) : null;
     return Response.json(
       { enabled: true, configured, connected: Boolean(email), email },
       { headers: { "Cache-Control": "no-store" } },

@@ -1,8 +1,5 @@
-import {
-  getGoogleAccessToken,
-  getLocalUserId,
-  sendGmailMessage,
-} from "../../../lib/email/google";
+import { getGoogleAccessToken, sendGmailMessage } from "../../../lib/email/google";
+import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 export const runtime = "nodejs";
 
@@ -51,10 +48,13 @@ function readEmailBody(value: unknown): SendEmailBody | null {
 export async function POST(request: Request) {
   if (process.env.NODE_ENV === "production") {
     return Response.json(
-      { error: "Gmail sending is disabled until Jetwork.ai user authentication is configured." },
+      { error: "Gmail sending isn't turned on for the live site yet." },
       { status: 503 },
     );
   }
+
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
 
   let input: unknown;
   try {
@@ -72,7 +72,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const accessToken = await getGoogleAccessToken(getLocalUserId());
+    // Sends from the signed-in student's own connected Gmail.
+    const accessToken = await getGoogleAccessToken(user.id);
     const response = await sendGmailMessage(
       accessToken,
       email.recipientEmail,

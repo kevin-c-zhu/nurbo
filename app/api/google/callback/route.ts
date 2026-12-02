@@ -2,9 +2,9 @@ import {
   exchangeAuthorizationCode,
   getGoogleAccount,
   getGoogleConfig,
-  getLocalUserId,
   saveGoogleMailboxTokens,
 } from "../../../../lib/email/google";
+import { getSignedInUser } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 
@@ -33,7 +33,7 @@ function redirectHome(request: Request, result: "connected" | "error"): Response
 export async function GET(request: Request) {
   if (process.env.NODE_ENV === "production") {
     return Response.json(
-      { error: "Gmail sending is disabled until Jetwork.ai user authentication is configured." },
+      { error: "Gmail sending isn't turned on for the live site yet." },
       { status: 503 },
     );
   }
@@ -52,6 +52,14 @@ export async function GET(request: Request) {
     return redirectHome(request, "error");
   }
 
+  // The Gmail account is connected to the Jetwork.ai account signed in in
+  // this browser. The state cookie check above makes sure this browser is
+  // the one that clicked Connect.
+  const user = await getSignedInUser();
+  if (!user) {
+    return redirectHome(request, "error");
+  }
+
   try {
     const tokens = await exchangeAuthorizationCode(code, codeVerifier);
     const account = await getGoogleAccount(tokens.access_token!);
@@ -61,7 +69,7 @@ export async function GET(request: Request) {
     }
 
     await saveGoogleMailboxTokens({
-      userId: getLocalUserId(),
+      userId: user.id,
       providerAccountId: account.id,
       email: account.email,
       accessToken: tokens.access_token!,

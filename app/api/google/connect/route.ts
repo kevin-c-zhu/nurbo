@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getGoogleConfig, googleScopes, hasEncryptionKey } from "../../../../lib/email/google";
+import { getSignedInUser } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 
@@ -12,9 +13,15 @@ function redirectToHome(request: Request, result: string): Response {
 export async function GET(request: Request) {
   if (process.env.NODE_ENV === "production") {
     return Response.json(
-      { error: "Gmail sending is disabled until Jetwork.ai user authentication is configured." },
+      { error: "Gmail sending isn't turned on for the live site yet." },
       { status: 503 },
     );
+  }
+
+  // The connection is saved under whoever is signed in when Google sends the
+  // student back (see ../callback), so they need to be signed in to start.
+  if (!(await getSignedInUser())) {
+    return Response.redirect(new URL("/sign-in", request.url), 303);
   }
 
   const config = getGoogleConfig();

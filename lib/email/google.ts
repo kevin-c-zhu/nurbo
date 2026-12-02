@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { getDatabase } from "../db";
 
-const LOCAL_USER_ID = "local-development-user";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo";
 const GOOGLE_GMAIL_SEND_ENDPOINT =
@@ -25,8 +24,9 @@ type MailboxTokens = {
   expiresAt: number;
 };
 
-// A row of the mailbox_connections table (see db/migrations). The tokens are
-// stored encrypted.
+// A row of the mailbox_connections table (see db/migrations). Each signed-in
+// user has at most one, keyed by their user ID. The tokens are stored
+// encrypted.
 type MailboxRow = {
   provider_account_id: string;
   email: string;
@@ -42,16 +42,6 @@ type TokenResponse = {
   error?: string;
   error_description?: string;
 };
-
-export function getLocalUserId(): string {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "Gmail sending is disabled in production until Jetwork.ai user authentication is configured.",
-    );
-  }
-
-  return LOCAL_USER_ID;
-}
 
 export function getGoogleConfig(): GoogleConfig | null {
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI } = process.env;

@@ -28,7 +28,9 @@ export const auth = betterAuth({
     },
   },
   account: {
-    // Encrypts the Google tokens Better Auth saves with each account.
+    // Encrypts the Google access and refresh tokens Better Auth saves with
+    // each account. Google's ID token, which only says who the student is
+    // and expires within the hour, is saved as is.
     encryptOAuthTokens: true,
   },
   // Sends errors that happen before Better Auth knows where to send the

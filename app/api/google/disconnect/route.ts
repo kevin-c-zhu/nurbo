@@ -1,17 +1,21 @@
-import { disconnectMailbox, getLocalUserId } from "../../../../lib/email/google";
+import { disconnectMailbox } from "../../../../lib/email/google";
+import { getSignedInUser, signInRequired } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 
 export async function POST() {
   if (process.env.NODE_ENV === "production") {
     return Response.json(
-      { error: "Gmail sending is disabled until Jetwork.ai user authentication is configured." },
+      { error: "Gmail sending isn't turned on for the live site yet." },
       { status: 503 },
     );
   }
 
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+
   try {
-    const revoked = await disconnectMailbox(getLocalUserId());
+    const revoked = await disconnectMailbox(user.id);
     return Response.json({ success: true, revoked });
   } catch (error: unknown) {
     console.error("Could not disconnect Google account.", error);

@@ -22,6 +22,15 @@ export const getSignedInUser = cache(async (): Promise<SignedInUser | null> => {
   return { id, name, email, image: image ?? null };
 });
 
+// What API routes answer when nobody is signed in, for example because the
+// session expired while the page was open.
+export function signInRequired(): Response {
+  return Response.json(
+    { error: "You've been signed out. Reload the page to sign in again." },
+    { status: 401, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 // The sign-in page's ?next= value says where to go after signing in. Anyone
 // can write that link, so only paths on this site are used; anything else,
 // like "https://example.com" or "//example.com", goes to the Email page.

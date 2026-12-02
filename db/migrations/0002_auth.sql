@@ -25,7 +25,8 @@ CREATE TABLE "session" (
   "userAgent" text
 );
 
--- The Google account each user signs in with. The tokens are encrypted.
+-- The Google account each user signs in with. The access and refresh tokens
+-- are encrypted; the ID token, which only says who the user is, isn't.
 CREATE TABLE "account" (
   "id" text NOT NULL PRIMARY KEY,
   "accountId" text NOT NULL,

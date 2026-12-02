@@ -22,7 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Database (Neon Postgres)
 
-Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's signed-in users and their sessions, and the connected Gmail account's tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
+Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's signed-in users and their sessions, and each user's connected Gmail tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
 
 1. Sign in to Neon and pull the connection strings into `.env.local`:
 
@@ -62,7 +62,7 @@ The email composer can connect to a Google account and send the reviewed subject
 
 ### Local setup
 
-This first version is for one local developer account. It stores Google access and refresh tokens encrypted in the `mailbox_connections` table of the Neon database (set it up first; see above); the encryption key stays in `.env.local`. The stored tokens can only be read with that key, so keep it private and back it up if you need to preserve the connection.
+Each signed-in user connects their own Gmail. The app stores their Google access and refresh tokens encrypted in the `mailbox_connections` table of the Neon database, under their user ID (set up the database and sign-in first; see above); the encryption key stays in `.env.local`. The stored tokens can only be read with that key, so keep it private and back it up if you need to preserve the connection.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create or select a project and enable the **Gmail API**.
 2. Configure the OAuth consent screen. For personal testing, choose **External**, set the publishing status to **Testing**, and add your Google account as a test user.
@@ -77,13 +77,13 @@ This first version is for one local developer account. It stores Google access a
    ```
 
    Generate the encryption key with `openssl rand -base64 32`. Do not commit `.env.local`, the client secret, or the encryption key.
-5. Run `npm run dev`, open the email composer, and choose **Connect Gmail account**. After Google consent, fill in the recipient and review the subject and body before selecting **Send Email**.
+5. Run `npm run dev`, sign in, open the email composer, and choose **Connect Gmail account**. After Google consent, fill in the recipient and review the subject and body before selecting **Send Email**.
 
 Google does not charge a Gmail API fee per message. Google may show an unverified-app warning while the consent screen is in testing; only accounts added as test users can connect. Google requires OAuth app verification before broad public access to sensitive or restricted scopes. For external apps left in testing, refresh tokens may expire after seven days, so you may need to reconnect during development. If your Google account is managed by your school, its Workspace administrator may also block third-party OAuth apps; a personal Gmail account can be used for local testing.
 
 ### Account and deployment boundary
 
-Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Students now sign in, but Gmail connections still use one local development identity instead of the signed-in user's ID. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, and retain server-side token encryption and authorization checks.
+Each Gmail connection belongs to the user who made it. The Google connect, status, disconnect, and send endpoints look up the signed-in user from their session, refuse requests from anyone who isn't signed in, and only ever read or change that user's own connection. Deleting a user deletes their connection. These endpoints are still turned off in production until the site is deployed with a Google consent screen that allows its users (test users, or a verified app).
 
 ## Finding people to contact
 
