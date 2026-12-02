@@ -1,8 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MailIcon, SendIcon, UserIcon, UsersIcon } from "./icons";
+import { signOut } from "../app/auth-actions";
+import type { SignedInUser } from "../lib/session";
+import { MailIcon, SendIcon, SignOutIcon, UserIcon, UsersIcon } from "./icons";
 
 const navLinks = [
   { href: "/", label: "Email", Icon: MailIcon },
@@ -10,7 +13,7 @@ const navLinks = [
   { href: "/profile", label: "Profile", Icon: UserIcon },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ user }: { user: SignedInUser }) {
   const pathname = usePathname();
 
   return (
@@ -28,7 +31,11 @@ export default function Sidebar() {
         </span>
       </Link>
 
-      <nav aria-label="Main navigation" className="flex gap-1 md:mt-6 md:flex-col">
+      {/* On phones the links get their own row, below the logo and user. */}
+      <nav
+        aria-label="Main navigation"
+        className="order-2 flex basis-full gap-1 md:order-none md:mt-6 md:basis-auto md:flex-col"
+      >
         {navLinks.map(({ href, label, Icon }) => {
           const isActive = pathname === href;
           return (
@@ -48,6 +55,41 @@ export default function Sidebar() {
           );
         })}
       </nav>
+
+      {/* The signed-in student, at the bottom of the sidebar on wide screens.
+          On phones, only the picture and the button show, beside the logo. */}
+      <div className="order-1 flex items-center gap-2.5 md:order-none md:mt-auto md:border-t md:border-foreground/10 md:px-2 md:pt-4">
+        {user.image ? (
+          <Image
+            src={user.image}
+            alt=""
+            width={32}
+            height={32}
+            className="size-8 shrink-0 rounded-full"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-semibold text-accent"
+          >
+            {(user.name || user.email).charAt(0).toUpperCase()}
+          </span>
+        )}
+        <span className="hidden min-w-0 flex-1 leading-tight md:block">
+          <span className="block truncate text-sm font-medium">{user.name}</span>
+          <span className="block truncate text-xs text-foreground/55">{user.email}</span>
+        </span>
+        <form action={signOut}>
+          <button
+            type="submit"
+            title="Sign out"
+            className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium text-foreground/60 transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <SignOutIcon className="size-4" />
+            <span className="md:sr-only">Sign out</span>
+          </button>
+        </form>
+      </div>
     </aside>
   );
 }

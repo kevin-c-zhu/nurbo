@@ -22,7 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Database (Neon Postgres)
 
-Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's the connected Gmail account's tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
+Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's signed-in users and their sessions, and the connected Gmail account's tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
 
 1. Sign in to Neon and pull the connection strings into `.env.local`:
 
@@ -39,6 +39,22 @@ Server-side data is stored in a [Neon](https://neon.com) Postgres database. Toda
    ```
 
    This applies the SQL files in `db/migrations` in order and records each in a `schema_migrations` table, so running it again only applies new files. To change the schema, add a new numbered file instead of editing an applied one.
+
+## Signing in with Google
+
+Every page except `/sign-in` requires signing in with Google. Sign-in uses [Better Auth](https://www.better-auth.com) (`lib/auth.ts`), which keeps users and sessions in the Neon database, so run `npm run db:migrate` first. It asks Google only for the student's name, email address and profile picture; sending from Gmail is a separate permission (see below).
+
+1. Use the same Google OAuth client as Gmail sending (set up below). Under its **Authorized redirect URIs**, add `http://localhost:3000/api/auth/callback/google`.
+2. Add these to `.env.local`:
+
+   ```dotenv
+   BETTER_AUTH_SECRET=your-base64-encoded-32-byte-secret
+   BETTER_AUTH_URL=http://localhost:3000
+   ```
+
+   Generate the secret with `openssl rand -base64 32`. It signs session cookies, so keep it private; changing it signs everyone out. When deploying, set `BETTER_AUTH_URL` to the site's address and add `https://your-domain/api/auth/callback/google` as another redirect URI.
+
+`proxy.ts` sends visitors without a session cookie to `/sign-in`, and the layout shared by the app's pages (`app/(app)/layout.tsx`) checks the session against the database.
 
 ## Sending email with Gmail
 
@@ -67,7 +83,7 @@ Google does not charge a Gmail API fee per message. Google may show an unverifie
 
 ### Account and deployment boundary
 
-Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Today, the app uses one local development identity because it does not yet have login. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, and retain server-side token encryption and authorization checks.
+Mailbox rows are keyed by `user_id` and provider so a future authentication system can associate each user's own Google connection. Students now sign in, but Gmail connections still use one local development identity instead of the signed-in user's ID. For that reason, the Google connect, status, disconnect, and send endpoints are deliberately disabled in production. Before enabling them for website users, replace the local identity with the authenticated user ID, and retain server-side token encryption and authorization checks.
 
 ## Finding people to contact
 

@@ -244,6 +244,16 @@ export function ChevronDownIcon(props: IconProps) {
 
 // Google's multicolor "G", for the Sign in with Google button. Unlike the
 // other icons it's filled in Google's brand colors, not drawn in currentColor.
+export function SignOutIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" />
+      <path d="M15 8l4 4-4 4" />
+      <path d="M19 12H9" />
+    </Icon>
+  );
+}
+
 export function GoogleLogoIcon({ className = "size-5" }: IconProps) {
   return (
     <svg aria-hidden="true" className={className} viewBox="0 0 48 48">

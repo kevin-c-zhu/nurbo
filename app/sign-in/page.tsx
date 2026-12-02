@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import {
-  GoogleLogoIcon,
-  MailIcon,
-  SearchIcon,
-  SendIcon,
-  UsersIcon,
-} from "../../components/icons";
+import { redirect } from "next/navigation";
+import { MailIcon, SearchIcon, SendIcon, UsersIcon } from "../../components/icons";
+import { getSignedInUser, safeNextPath } from "../../lib/session";
+import { signInWithGoogle } from "../auth-actions";
+import GoogleSignInButton from "./google-sign-in-button";
 
 export const metadata: Metadata = {
   title: "Sign in · Jetwork.ai",
@@ -30,8 +28,14 @@ const features = [
 ];
 
 // Outside the (app) group, so it shows without the sidebar. It also serves as
-// the landing page for visitors who aren't signed in.
-export default function SignInPage() {
+// the landing page for visitors who aren't signed in (see proxy.ts).
+export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
+  const { next: nextParam, error } = await searchParams;
+  const next = safeNextPath(nextParam);
+
+  // Students who are already signed in go straight on.
+  if (await getSignedInUser()) redirect(next);
+
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-12 sm:px-6">
       <div className="w-full max-w-md">
@@ -62,16 +66,18 @@ export default function SignInPage() {
         </ul>
 
         <div className="card mt-8 p-5 sm:p-6">
-          {/* Google's dark-theme sign-in button. It does nothing until Google
-              sign-in is added in the next step. */}
-          <button
-            type="button"
-            disabled
-            className="flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#8e918f] bg-[#131314] px-4 text-sm font-medium text-[#e3e3e3] transition-colors hover:bg-[#1f1f21] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <GoogleLogoIcon />
-            Sign in with Google
-          </button>
+          {error ? (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
+            >
+              Google sign-in didn&apos;t finish. Please try again.
+            </p>
+          ) : null}
+          <form action={signInWithGoogle}>
+            <input type="hidden" name="next" value={next} />
+            <GoogleSignInButton />
+          </form>
           <p className="field-hint mt-3 text-center text-xs">
             Google shares only your name, email address and profile picture. You&apos;ll be asked
             separately before Jetwork.ai can send email from your Gmail.
