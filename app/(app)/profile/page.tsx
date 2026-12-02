@@ -10,6 +10,7 @@ import {
   type StudentProfile,
 } from "../../../lib/profile";
 import { ChevronDownIcon, SpinnerIcon, UploadIcon } from "../../../components/icons";
+import { useMessageBar } from "../../../components/message-bar";
 
 const textFields: {
   key: "study" | "interests";
@@ -40,24 +41,25 @@ export default function ProfilePage() {
 
 function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
   const [profile, setProfile] = useState<StudentProfile>(initialProfile);
-  const [message, setMessage] = useState("");
   const [isSaved, setIsSaved] = useState(false);
   const [isReadingResume, setIsReadingResume] = useState(false);
+  const { showError, hideError } = useMessageBar();
   const resumeInputRef = useRef<HTMLInputElement>(null);
 
   function updateField(field: keyof StudentProfile, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
-    setMessage("");
+    hideError();
     setIsSaved(false);
   }
 
   function saveProfile() {
     try {
       saveStudentProfile(profile);
+      hideError();
       setIsSaved(true);
     } catch {
       setIsSaved(false);
-      setMessage("Could not save the profile in this browser.");
+      showError("Could not save the profile in this browser.");
     }
   }
 
@@ -68,16 +70,16 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
     if (!file) return;
 
     if (file.type && file.type !== "application/pdf") {
-      setMessage("Upload your resume as a PDF file.");
+      showError("Upload your resume as a PDF file.");
       return;
     }
 
     if (file.size > MAX_RESUME_BYTES) {
-      setMessage("The resume must be 5 MB or smaller.");
+      showError("The resume must be 5 MB or smaller.");
       return;
     }
 
-    setMessage("");
+    hideError();
     setIsReadingResume(true);
 
     try {
@@ -92,7 +94,7 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
           typeof data.error === "string"
             ? data.error
             : "Could not read the resume. Please try again.";
-        setMessage(errorMessage);
+        showError(errorMessage);
         return;
       }
 
@@ -102,13 +104,13 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
         !("experience" in data) ||
         typeof data.experience !== "string"
       ) {
-        setMessage("The resume could not be read. Please try again.");
+        showError("The resume could not be read. Please try again.");
         return;
       }
 
       updateField("experience", data.experience);
     } catch {
-      setMessage("Could not reach the server. Is npm run dev still running?");
+      showError("Could not reach the server. Is npm run dev still running?");
     } finally {
       setIsReadingResume(false);
     }
@@ -218,9 +220,6 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
         </div>
 
         <div className="flex items-center justify-end gap-4 border-t border-foreground/10 px-5 py-4 sm:px-6">
-          <p aria-live="polite" className="mr-auto text-sm text-red-400">
-            {message}
-          </p>
           <button
             type="button"
             onClick={saveProfile}

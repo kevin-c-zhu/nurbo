@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { MessageBarProvider } from "../../components/message-bar";
 import Sidebar from "../../components/sidebar";
 import { getSignedInUser } from "../../lib/session";
 import { EmailDraftProvider } from "../email-draft-provider";
@@ -17,7 +18,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <Sidebar user={user} />
       <div className="min-w-0 flex-1">
-        <EmailDraftProvider>{children}</EmailDraftProvider>
+        <MessageBarProvider>
+          <EmailDraftProvider>{children}</EmailDraftProvider>
+        </MessageBarProvider>
       </div>
     </div>
   );

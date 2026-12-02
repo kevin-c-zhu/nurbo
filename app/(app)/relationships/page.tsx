@@ -4,7 +4,6 @@
 // cell is editable in place and changes save automatically in this browser.
 import {
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -24,8 +23,8 @@ import {
   type RelationshipStatus,
 } from "../../../lib/relationships";
 import { relationshipsFromCsv, relationshipsToCsv } from "../../../lib/relationships-csv";
+import { useMessageBar } from "../../../components/message-bar";
 import {
-  AlertCircleIcon,
   ArrowUpDownIcon,
   CalendarIcon,
   ChevronDownIcon,
@@ -125,16 +124,6 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 // add it to their list or replace their list with it.
 type PendingImport = { fileName: string; relationships: Relationship[] };
 
-// The person just removed and where they were in the full list, so Undo can
-// put them back in the same spot.
-type RemovedRow = { row: Relationship; index: number };
-
-// What the bar at the bottom of the screen says. Only the newest message
-// shows. `removed` is set when it's about a removal, which adds an Undo button.
-type BarMessage = { id: string; text: string; removed?: RemovedRow };
-
-const BAR_MS = 8000;
-
 function downloadFile(fileName: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const link = document.createElement("a");
@@ -198,9 +187,8 @@ export default function RelationshipsPage() {
   // The row whose Name cell gets focus when it appears: a newly added person,
   // or one brought back with Undo.
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState("");
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [barMessage, setBarMessage] = useState<BarMessage | null>(null);
+  const { showMessage, showError, hideMessage, hideError } = useMessageBar();
   const [search, setSearch] = useState(() => savedSearch);
 
   useEffect(() => {
@@ -232,10 +220,10 @@ export default function RelationshipsPage() {
   function save(change: (current: Relationship[]) => Relationship[]): boolean {
     try {
       updateRelationships(change);
-      setErrorMessage("");
+      hideError();
       return true;
     } catch {
-      setErrorMessage("Could not save your changes in this browser.");
+      showError("Could not save your changes in this browser.");
       return false;
     }
   }
@@ -252,7 +240,7 @@ export default function RelationshipsPage() {
 
   async function importCsv(file: File) {
     if (file.size > MAX_IMPORT_BYTES) {
-      setErrorMessage("That file is too big. CSV files up to 5 MB can be imported.");
+      showError("That file is too big. CSV files up to 5 MB can be imported.");
       return;
     }
 
@@ -260,17 +248,17 @@ export default function RelationshipsPage() {
     try {
       text = await file.text();
     } catch {
-      setErrorMessage("Couldn't read that file. Please try again.");
+      showError("Couldn't read that file. Please try again.");
       return;
     }
 
     const result = relationshipsFromCsv(text);
     if ("error" in result) {
-      setErrorMessage(result.error);
+      showError(result.error);
       return;
     }
 
-    setErrorMessage("");
+    hideError();
     const pending = { fileName: file.name, relationships: result.relationships };
     // With nobody in the list yet, there's nothing to ask about.
     if (!rows || rows.length === 0) finishImport(pending, "add");
@@ -288,13 +276,11 @@ export default function RelationshipsPage() {
       const people = countPeople(relationships.length);
       // Replaces any Undo bar, so a removed person can't be put back into a
       // list that's since been replaced.
-      setBarMessage({
-        id: crypto.randomUUID(),
-        text:
-          mode === "add"
-            ? `Appended the ${people} from ${fileName}.`
-            : `Replaced your list with the ${people} from ${fileName}.`,
-      });
+      showMessage(
+        mode === "add"
+          ? `Appended the ${people} from ${fileName}.`
+          : `Replaced your list with the ${people} from ${fileName}.`,
+      );
     }
   }
 
@@ -357,18 +343,15 @@ export default function RelationshipsPage() {
 
     const hasContent = columns.some(({ key }) => row[key]);
     if (hasContent && index !== -1) {
-      setBarMessage({
-        id: crypto.randomUUID(),
-        text: `Removed ${row.name.trim() || "an unnamed person"}.`,
-        removed: { row, index },
+      showMessage(`Removed ${row.name.trim() || "an unnamed person"}.`, {
+        label: "Undo",
+        onClick: () => undoRemove(row, index),
       });
     }
   }
 
-  function undoRemove() {
-    const removed = barMessage?.removed;
-    if (!removed) return;
-    const { row, index } = removed;
+  // Puts the person back in the same spot in the full list.
+  function undoRemove(row: Relationship, index: number) {
     const didSave = save((current) =>
       current.some((item) => item.id === row.id)
         ? current
@@ -376,7 +359,7 @@ export default function RelationshipsPage() {
     );
     if (!didSave) return;
 
-    setBarMessage(null);
+    hideMessage();
     showDuringSearch(row.id);
     setFocusRowId(row.id);
   }
@@ -419,16 +402,6 @@ export default function RelationshipsPage() {
           onReplace={() => finishImport(pendingImport, "replace")}
           onCancel={() => setPendingImport(null)}
         />
-      ) : null}
-
-      {errorMessage ? (
-        <div
-          role="alert"
-          className="mt-6 flex gap-2.5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          <p>{errorMessage}</p>
-        </div>
       ) : null}
 
       <div className="mt-8 flex items-center justify-between gap-3">
@@ -513,76 +486,7 @@ export default function RelationshipsPage() {
           </div>
         ) : null}
       </div>
-
-      {barMessage ? (
-        <MessageBar
-          // A new key restarts the countdown for each new message.
-          key={barMessage.id}
-          message={barMessage.text}
-          onUndo={barMessage.removed ? undoRemove : undefined}
-          onDismiss={() => setBarMessage(null)}
-        />
-      ) : null}
     </main>
-  );
-}
-
-// Floats at the bottom of the screen, centered over the page (beside the
-// sidebar on wide screens). It goes away after 8 seconds; while the mouse is
-// over it or it has focus, it waits, and the 8 seconds start over after.
-// The Undo button shows only when there's something to undo.
-function MessageBar({
-  message,
-  onUndo,
-  onDismiss,
-}: {
-  message: string;
-  onUndo?: () => void;
-  onDismiss: () => void;
-}) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [hasFocus, setHasFocus] = useState(false);
-  const isPaused = isHovered || hasFocus;
-  // Reads the latest onDismiss without restarting the countdown on every render.
-  const dismiss = useEffectEvent(onDismiss);
-
-  useEffect(() => {
-    if (isPaused) return;
-    const timer = setTimeout(() => dismiss(), BAR_MS);
-    return () => clearTimeout(timer);
-  }, [isPaused]);
-
-  return (
-    <div
-      role="status"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setHasFocus(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
-      }}
-      className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-lg border border-foreground/15 bg-background py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/40 transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none md:left-[calc(50%+7.5rem)] md:max-w-[calc(100vw-17rem)]"
-    >
-      {/* Wraps instead of cutting off, so long file names stay readable. */}
-      <p className="min-w-0 py-1 pr-2 wrap-anywhere">{message}</p>
-      {onUndo ? (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="shrink-0 rounded-md px-2.5 py-1 font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
-        >
-          Undo
-        </button>
-      ) : null}
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={onDismiss}
-        className="flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/50 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground focus-visible:outline-none"
-      >
-        <XIcon className="size-3.5" />
-      </button>
-    </div>
   );
 }
 

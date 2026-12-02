@@ -13,7 +13,6 @@ import {
   type Person,
 } from "../lib/people";
 import {
-  AlertCircleIcon,
   CheckIcon,
   ExternalLinkIcon,
   GraduationCapIcon,
@@ -21,6 +20,7 @@ import {
   SendIcon,
   SpinnerIcon,
 } from "../components/icons";
+import { useMessageBar } from "../components/message-bar";
 import { useEmailDraft } from "./email-draft-provider";
 
 export type Message =
@@ -73,8 +73,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
   const [input, setInput] = draft.chatInput;
   const [selectedId, setSelectedId] = draft.selectedPersonId;
   const [isSearching, setIsSearching] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [notice, setNotice] = useState("");
+  const { showMessage, showError, hideMessage, hideError } = useMessageBar();
   const [readingId, setReadingId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const lastMessageRef = useRef<HTMLLIElement>(null);
@@ -101,8 +100,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     const nextMessages: Message[] = [...messages, { role: "user", text: query }];
     setMessages(nextMessages);
     setInput("");
-    setErrorMessage("");
-    setNotice("");
+    hideError();
     setIsSearching(true);
 
     try {
@@ -123,7 +121,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
         // Put the request back so the student can retry without retyping it.
         setMessages(previousMessages);
         setInput(query);
-        setErrorMessage(
+        showError(
           response.ok
             ? "The search response was invalid. Please try again."
             : readError(data, "Could not search for people. Please try again."),
@@ -142,7 +140,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     } catch {
       setMessages(previousMessages);
       setInput(query);
-      setErrorMessage("Could not reach the server. Is npm run dev still running?");
+      showError("Could not reach the server. Is npm run dev still running?");
     } finally {
       setIsSearching(false);
     }
@@ -164,7 +162,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     if (readingId || isDrafting) return;
 
     setSelectedId(person.id);
-    setNotice("");
+    hideMessage();
 
     // For professors, read their faculty page first so the email can mention
     // their actual research. If that fails, fall back to the search details.
@@ -182,12 +180,12 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
         if (response.ok && isRecord(data) && isFacultyDetails(data.details)) {
           faculty = data.details;
         } else {
-          setNotice(
+          showMessage(
             `${readError(data, `Couldn't read ${person.name}'s faculty page.`)} Drafted from the search results instead.`,
           );
         }
       } catch {
-        setNotice(
+        showMessage(
           `Couldn't read ${person.name}'s faculty page. Drafted from the search results instead.`,
         );
       } finally {
@@ -265,18 +263,6 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
           ) : null}
         </ol>
       </div>
-
-      {notice ? <p className="mt-3 text-sm text-foreground/60">{notice}</p> : null}
-
-      {errorMessage ? (
-        <div
-          role="alert"
-          className="mt-3 flex gap-2.5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          <p>{errorMessage}</p>
-        </div>
-      ) : null}
 
       {canFindMore ? (
         <button

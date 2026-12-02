@@ -10,13 +10,8 @@ import {
   readStudentProfile,
   subscribeToStudentProfile,
 } from "../lib/profile";
-import {
-  AlertCircleIcon,
-  CheckCircleIcon,
-  SendIcon,
-  SparklesIcon,
-  SpinnerIcon,
-} from "../components/icons";
+import { SendIcon, SparklesIcon, SpinnerIcon } from "../components/icons";
+import { useMessageBar } from "../components/message-bar";
 import {
   formatPersonDetails,
   isEmailLookup,
@@ -71,10 +66,9 @@ export default function EmailComposer() {
   const emailLookupRef = draft.emailLookupRef;
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [mailNotice, setMailNotice] = useState("");
+  const { showMessage, showError, hideMessage, hideError } = useMessageBar();
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
-  const [statusError, setStatusError] = useState("");
+  const [statusCheckFailed, setStatusCheckFailed] = useState(false);
   const [isFindingEmail, setIsFindingEmail] = useState(false);
   const aboutSectionRef = useRef<HTMLElement>(null);
 
@@ -102,28 +96,29 @@ export default function EmailComposer() {
         }
         setGoogleStatus(data);
         if (connectionResult === "error") {
-          setStatusError("Google account connection failed. Check the setup and try again.");
+          showError("Google account connection failed. Check the setup and try again.");
         } else if (connectionResult === "connected") {
-          setMailNotice("Your Gmail account is connected.");
+          showMessage("Your Gmail account is connected.");
         }
       })
       .catch((error: unknown) => {
-        setStatusError(
+        setStatusCheckFailed(true);
+        showError(
           error instanceof Error ? error.message : "Could not check Google account status.",
         );
       });
-  }, []);
+  }, [showError, showMessage]);
 
   async function handleGenerate(professionalDetails = aboutProfessional) {
-    setErrorMessage("");
+    hideError();
 
     if (!aboutYou.trim()) {
-      setErrorMessage("Add your details on the Profile page before generating an email.");
+      showError("Add your details on the Profile page before generating an email.");
       return;
     }
 
     if (!professionalDetails.trim()) {
-      setErrorMessage("Please add details about the professional first.");
+      showError("Please add details about the professional first.");
       return;
     }
 
@@ -144,7 +139,7 @@ export default function EmailComposer() {
           typeof data.error === "string"
             ? data.error
             : "Could not generate an email. Please try again.";
-        setErrorMessage(message);
+        showError(message);
         return;
       }
 
@@ -156,14 +151,14 @@ export default function EmailComposer() {
         !("email" in data) ||
         typeof data.email !== "string"
       ) {
-        setErrorMessage("The generated email was incomplete. Please try again.");
+        showError("The generated email was incomplete. Please try again.");
         return;
       }
 
       setSubjectLine(data.subject);
       setEmailDraft(data.email);
     } catch {
-      setErrorMessage("Could not reach the server. Is npm run dev still running?");
+      showError("Could not reach the server. Is npm run dev still running?");
     } finally {
       setIsLoading(false);
     }
@@ -185,7 +180,6 @@ export default function EmailComposer() {
     setIsFindingEmail(false);
     setSubjectLine("");
     setEmailDraft("");
-    setMailNotice("");
     aboutSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     // Look up their email at the same time as drafting, if it isn't public.
@@ -259,8 +253,9 @@ export default function EmailComposer() {
   // complete new row is added, so no half-filled row shows up first. If the
   // details can't be read, they're still added with just their email. Only
   // blank cells are filled, so anything typed on the Relationships page in the
-  // meantime is kept. Changes the notice only if a step fails.
-  async function addToRelationships(email: string, about: string, notice: string) {
+  // meantime is kept. Shows an error in place of "Email sent." only if a step
+  // fails.
+  async function addToRelationships(email: string, about: string) {
     let details: RelationshipDetails | null = null;
     let failure = "";
     if (about.trim()) {
@@ -277,20 +272,19 @@ export default function EmailComposer() {
       failure = "Email sent, but they couldn't be added to Relationships.";
     }
 
-    if (failure) setMailNotice((current) => (current === notice ? failure : current));
+    if (failure) showError(failure);
   }
 
   async function handleSend() {
-    setErrorMessage("");
-    setMailNotice("");
+    hideMessage();
 
     if (!recipientEmail.trim() || !subjectLine.trim() || !emailDraft.trim()) {
-      setErrorMessage("Enter a recipient, subject, and email body before sending.");
+      showError("Enter a recipient, subject, and email body before sending.");
       return;
     }
 
     if (!googleStatus?.connected) {
-      setErrorMessage("Connect a Google account before sending.");
+      showError("Connect a Google account before sending.");
       return;
     }
 
@@ -318,23 +312,21 @@ export default function EmailComposer() {
           typeof data.error === "string"
             ? data.error
             : "Could not send the email. Please try again.";
-        setErrorMessage(message);
+        showError(message);
         return;
       }
 
-      const notice = "Email sent.";
-      setMailNotice(notice);
-      void addToRelationships(recipient, about, notice);
+      showMessage("Email sent.");
+      void addToRelationships(recipient, about);
     } catch {
-      setErrorMessage("Could not reach the server. Is npm run dev still running?");
+      showError("Could not reach the server. Is npm run dev still running?");
     } finally {
       setIsSending(false);
     }
   }
 
   async function handleDisconnect() {
-    setErrorMessage("");
-    setMailNotice("");
+    hideMessage();
     try {
       const response = await fetch("/api/google/disconnect", { method: "POST" });
       const data: unknown = await response.json();
@@ -344,7 +336,7 @@ export default function EmailComposer() {
           typeof data.error === "string"
             ? data.error
             : "Could not disconnect the Google account.";
-        setErrorMessage(message);
+        showError(message);
         return;
       }
 
@@ -356,13 +348,17 @@ export default function EmailComposer() {
       setGoogleStatus((current) =>
         current ? { ...current, connected: false, email: null } : current,
       );
-      setMailNotice(
-        revoked
-          ? "Google account disconnected."
-          : "Connection removed locally, but Google could not revoke the token. Revoke it in your Google Account security settings.",
-      );
+      if (revoked) {
+        showMessage("Google account disconnected.");
+      } else {
+        // An error, so it stays up until it's closed: it asks the student to
+        // do something.
+        showError(
+          "Connection removed locally, but Google could not revoke the token. Revoke it in your Google Account security settings.",
+        );
+      }
     } catch {
-      setErrorMessage("Could not reach the server. Is npm run dev still running?");
+      showError("Could not reach the server. Is npm run dev still running?");
     }
   }
 
@@ -398,10 +394,11 @@ export default function EmailComposer() {
                 <p className="field-hint">
                   Sending is disabled until Jetwork.ai has user sign-in and per-user mailbox storage.
                 </p>
+              ) : statusCheckFailed ? (
+                <p className="field-hint">Couldn&apos;t check the Google account status.</p>
               ) : (
                 <p className="field-hint">Checking Google account status…</p>
               )}
-              {statusError ? <p className="mt-2 text-sm text-red-400">{statusError}</p> : null}
             </div>
           </div>
           {googleStatus?.connected ? (
@@ -434,25 +431,6 @@ export default function EmailComposer() {
       </div>
 
       <div className="space-y-6">
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="flex gap-2.5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            <p>{errorMessage}</p>
-          </div>
-        ) : null}
-        {mailNotice ? (
-          <div
-            role="status"
-            className="flex gap-2.5 rounded-lg border border-accent/25 bg-accent/10 px-4 py-3 text-sm text-accent"
-          >
-            <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
-            <p>{mailNotice}</p>
-          </div>
-        ) : null}
-
         <section ref={aboutSectionRef} className="card scroll-mt-6 p-5">
           <div className="flex items-start gap-3">
             <StepBadge step={2} />
