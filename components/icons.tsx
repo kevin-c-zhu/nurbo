@@ -242,6 +242,15 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
+export function ArrowLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </Icon>
+  );
+}
+
 // Google's multicolor "G", for the Sign in with Google button. Unlike the
 // other icons it's filled in Google's brand colors, not drawn in currentColor.
 export function SignOutIcon(props: IconProps) {
