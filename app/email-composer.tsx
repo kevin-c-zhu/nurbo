@@ -2,14 +2,8 @@
 
 // This file is a Client Component. That means it can use React state
 // (remembering what the user typed) and respond to button clicks.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  formatStudentProfile,
-  getServerStudentProfileSnapshot,
-  getStudentProfileSnapshot,
-  readStudentProfile,
-  subscribeToStudentProfile,
-} from "../lib/profile";
+import { useEffect, useRef, useState } from "react";
+import { formatStudentProfile } from "../lib/profile";
 import { SendIcon, SparklesIcon, SpinnerIcon } from "../components/icons";
 import { useMessageBar } from "../components/message-bar";
 import {
@@ -21,9 +15,10 @@ import {
 } from "../lib/people";
 import {
   isRelationshipDetails,
-  recordSentEmail,
+  withSentEmail,
   type RelationshipDetails,
 } from "../lib/relationships";
+import { useAccountData } from "./account-data-provider";
 import { useEmailDraft } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
@@ -50,12 +45,8 @@ function isGoogleStatus(value: unknown): value is GoogleStatus {
 }
 
 export default function EmailComposer() {
-  const savedProfile = useSyncExternalStore(
-    subscribeToStudentProfile,
-    getStudentProfileSnapshot,
-    getServerStudentProfileSnapshot,
-  );
-  const aboutYou = formatStudentProfile(readStudentProfile(savedProfile));
+  const { profile, updateRelationships } = useAccountData();
+  const aboutYou = formatStudentProfile(profile);
   // These live in EmailDraftProvider so they survive switching pages.
   const draft = useEmailDraft();
   const [aboutProfessional, setAboutProfessional] = draft.aboutProfessional;
@@ -248,31 +239,23 @@ export default function EmailComposer() {
   }
 
   // Runs in the background after an email is sent. It waits for Gemini to read
-  // "About the professional", then saves once (see recordSentEmail): their
-  // existing row is updated, found by email or by name (like a Target), or a
-  // complete new row is added, so no half-filled row shows up first. If the
-  // details can't be read, they're still added with just their email. Only
-  // blank cells are filled, so anything typed on the Relationships page in the
-  // meantime is kept. Shows an error in place of "Email sent." only if a step
-  // fails.
+  // "About the professional", then changes the list once (see withSentEmail):
+  // their existing row is updated, found by email or by name (like a Target),
+  // or a complete new row is added, so no half-filled row shows up first. If
+  // the details can't be read, they're still added with just their email, and
+  // an error replaces "Email sent." Only blank cells are filled, so anything
+  // typed on the Relationships page in the meantime is kept.
   async function addToRelationships(email: string, about: string) {
     let details: RelationshipDetails | null = null;
-    let failure = "";
     if (about.trim()) {
       try {
         details = await readDetails(about);
       } catch {
-        failure = "Email sent, but their details couldn't be added to Relationships.";
+        showError("Email sent, but their details couldn't be added to Relationships.");
       }
     }
 
-    try {
-      recordSentEmail(email, details);
-    } catch {
-      failure = "Email sent, but they couldn't be added to Relationships.";
-    }
-
-    if (failure) showError(failure);
+    updateRelationships((rows) => withSentEmail(rows, email, details));
   }
 
   async function handleSend() {

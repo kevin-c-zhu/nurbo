@@ -1,29 +1,20 @@
 "use client";
 
 // A spreadsheet-style CRM for the people the student is networking with. Every
-// cell is editable in place and changes save automatically in this browser.
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+// cell is editable in place and changes save to the student's account
+// automatically (see app/account-data-provider.tsx).
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createRelationship,
-  getRelationshipsSnapshot,
-  getServerRelationshipsSnapshot,
-  readRelationships,
   RELATIONSHIP_STATUSES,
-  subscribeToRelationships,
   todayStamp,
-  updateRelationships,
   type Relationship,
   type RelationshipField,
   type RelationshipStatus,
 } from "../../../lib/relationships";
 import { relationshipsFromCsv, relationshipsToCsv } from "../../../lib/relationships-csv";
 import { useMessageBar } from "../../../components/message-bar";
+import { useAccountData } from "../../account-data-provider";
 import {
   ArrowUpDownIcon,
   CalendarIcon,
@@ -178,12 +169,7 @@ const cellInputClass =
   "block w-full bg-transparent px-3 py-2 text-sm leading-6 text-foreground placeholder:text-foreground/30 focus:outline-none";
 
 export default function RelationshipsPage() {
-  const saved = useSyncExternalStore(
-    subscribeToRelationships,
-    getRelationshipsSnapshot,
-    getServerRelationshipsSnapshot,
-  );
-  const rows = useMemo(() => (saved === null ? null : readRelationships(saved)), [saved]);
+  const { relationships: rows, updateRelationships } = useAccountData();
   // The row whose Name cell gets focus when it appears: a newly added person,
   // or one brought back with Undo.
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
@@ -197,7 +183,7 @@ export default function RelationshipsPage() {
 
   const shownIds = search.shownIds;
   const visibleRows = useMemo(
-    () => (rows && shownIds ? rows.filter((row) => shownIds.includes(row.id)) : rows),
+    () => (shownIds ? rows.filter((row) => shownIds.includes(row.id)) : rows),
     [rows, shownIds],
   );
 
@@ -210,27 +196,15 @@ export default function RelationshipsPage() {
     }
 
     const needle = query.toLowerCase();
-    const matches = (rows ?? []).filter((row) =>
+    const matches = rows.filter((row) =>
       searchableFields.some((field) => row[field].toLowerCase().includes(needle)),
     );
     setSearch({ input: search.input, query, shownIds: matches.map((row) => row.id) });
   }
 
-  // Returns whether the change was saved.
-  function save(change: (current: Relationship[]) => Relationship[]): boolean {
-    try {
-      updateRelationships(change);
-      hideError();
-      return true;
-    } catch {
-      showError("Could not save your changes in this browser.");
-      return false;
-    }
-  }
-
   // Exports only the people on screen, so a search can export a group.
   function exportCsv() {
-    if (!visibleRows || visibleRows.length === 0) return;
+    if (visibleRows.length === 0) return;
     downloadFile(
       `jetwork-relationships-${todayStamp()}.csv`,
       relationshipsToCsv(visibleRows),
@@ -261,7 +235,7 @@ export default function RelationshipsPage() {
     hideError();
     const pending = { fileName: file.name, relationships: result.relationships };
     // With nobody in the list yet, there's nothing to ask about.
-    if (!rows || rows.length === 0) finishImport(pending, "add");
+    if (rows.length === 0) finishImport(pending, "add");
     else setPendingImport(pending);
   }
 
@@ -269,26 +243,24 @@ export default function RelationshipsPage() {
     setPendingImport(null);
     // Clear any search so the imported people can be seen.
     setSearch(NO_SEARCH);
-    const didSave = save((current) =>
+    updateRelationships((current) =>
       mode === "add" ? [...current, ...relationships] : relationships,
     );
-    if (didSave) {
-      const people = countPeople(relationships.length);
-      // Replaces any Undo bar, so a removed person can't be put back into a
-      // list that's since been replaced.
-      showMessage(
-        mode === "add"
-          ? `Appended the ${people} from ${fileName}.`
-          : `Replaced your list with the ${people} from ${fileName}.`,
-      );
-    }
+    const people = countPeople(relationships.length);
+    // Replaces any Undo bar, so a removed person can't be put back into a
+    // list that's since been replaced.
+    showMessage(
+      mode === "add"
+        ? `Appended the ${people} from ${fileName}.`
+        : `Replaced your list with the ${people} from ${fileName}.`,
+    );
   }
 
   function addRow() {
     const row = createRelationship();
     setFocusRowId(row.id);
     showDuringSearch(row.id);
-    save((current) => [...current, row]);
+    updateRelationships((current) => [...current, row]);
   }
 
   // Keeps a person on screen while a search is applied, even if they don't
@@ -302,14 +274,16 @@ export default function RelationshipsPage() {
   }
 
   function updateRow(id: string, field: RelationshipField, value: string) {
-    save((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+    updateRelationships((current) =>
+      current.map((row) => (row.id === id ? { ...row, [field]: value } : row)),
+    );
   }
 
   // Sort and Reverse only reorder the rows on screen (everyone, when there's no
   // search). They go back into the same positions, so rows hidden by a search
   // stay exactly where they were.
   function reorderOnScreen(reorder: (rows: Relationship[]) => Relationship[]) {
-    save((current) => {
+    updateRelationships((current) => {
       if (!shownIds) return reorder(current);
       const isOnScreen = (row: Relationship) => shownIds.includes(row.id);
       const reordered = reorder(current.filter(isOnScreen));
@@ -337,9 +311,8 @@ export default function RelationshipsPage() {
   // Only the latest removal can be undone. Blank rows don't get the bar, since
   // there's nothing in them to lose.
   function removeRow(row: Relationship) {
-    const index = rows?.findIndex((item) => item.id === row.id) ?? -1;
-    const didSave = save((current) => current.filter((item) => item.id !== row.id));
-    if (!didSave) return;
+    const index = rows.findIndex((item) => item.id === row.id);
+    updateRelationships((current) => current.filter((item) => item.id !== row.id));
 
     const hasContent = columns.some(({ key }) => row[key]);
     if (hasContent && index !== -1) {
@@ -352,13 +325,11 @@ export default function RelationshipsPage() {
 
   // Puts the person back in the same spot in the full list.
   function undoRemove(row: Relationship, index: number) {
-    const didSave = save((current) =>
+    updateRelationships((current) =>
       current.some((item) => item.id === row.id)
         ? current
         : current.toSpliced(Math.min(index, current.length), 0, row),
     );
-    if (!didSave) return;
-
     hideMessage();
     showDuringSearch(row.id);
     setFocusRowId(row.id);
@@ -374,7 +345,7 @@ export default function RelationshipsPage() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-          {rows && visibleRows && rows.length > 0 ? (
+          {rows.length > 0 ? (
             <p className="text-sm text-foreground/60 tabular-nums">
               {shownIds ? `${visibleRows.length} of ` : ""}
               {countPeople(rows.length)}
@@ -382,7 +353,7 @@ export default function RelationshipsPage() {
           ) : null}
           <div className="flex items-center gap-2">
             <FileMenu
-              exportCount={visibleRows?.length ?? 0}
+              exportCount={visibleRows.length}
               isFiltered={Boolean(shownIds)}
               onImport={(file) => void importCsv(file)}
               onExport={exportCsv}
@@ -412,7 +383,7 @@ export default function RelationshipsPage() {
           onSearch={runSearch}
           onClear={() => setSearch(NO_SEARCH)}
         />
-        <SortMenu disabled={!rows || rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
+        <SortMenu disabled={rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
       </div>
 
       <div className="card mt-3 overflow-hidden">
@@ -442,7 +413,7 @@ export default function RelationshipsPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleRows?.map((row, index) => (
+              {visibleRows.map((row, index) => (
                 <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
                   {columns.map((column) => (
                     <td key={column.key} className={cellClass}>
@@ -471,7 +442,7 @@ export default function RelationshipsPage() {
           </table>
         </div>
 
-        {rows && rows.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-sm font-semibold">No relationships yet</p>
             <p className="field-hint">
@@ -479,7 +450,7 @@ export default function RelationshipsPage() {
               is going.
             </p>
           </div>
-        ) : rows && visibleRows?.length === 0 ? (
+        ) : visibleRows.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-sm font-semibold">No matches for &ldquo;{search.query}&rdquo;</p>
             <p className="field-hint">Try a different search, or clear it to see everyone.</p>

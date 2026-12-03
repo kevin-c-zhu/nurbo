@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { MessageBarProvider } from "../../components/message-bar";
 import Sidebar from "../../components/sidebar";
+import { getRelationshipList, getStudentProfile } from "../../lib/account-data";
 import { getSignedInUser } from "../../lib/session";
+import { AccountDataProvider } from "../account-data-provider";
 import { EmailDraftProvider } from "../email-draft-provider";
 
 // The pages in this (app) group share the sidebar. The group's name isn't part
@@ -10,16 +12,27 @@ import { EmailDraftProvider } from "../email-draft-provider";
 //
 // proxy.ts has already sent visitors without a session cookie to sign in.
 // This checks that the cookie's session is real and hasn't expired.
+//
+// It also reads the student's profile and relationships, so every page has
+// them without loading. Layouts don't run again when moving between pages;
+// AccountDataProvider keeps both up to date after this.
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await getSignedInUser();
   if (!user) redirect("/sign-in");
+
+  const [profile, relationships] = await Promise.all([
+    getStudentProfile(user.id),
+    getRelationshipList(user.id),
+  ]);
 
   return (
     <div className="min-h-screen md:flex">
       <Sidebar user={user} />
       <div className="min-w-0 flex-1">
         <MessageBarProvider>
-          <EmailDraftProvider>{children}</EmailDraftProvider>
+          <AccountDataProvider initialProfile={profile} initialRelationships={relationships}>
+            <EmailDraftProvider>{children}</EmailDraftProvider>
+          </AccountDataProvider>
         </MessageBarProvider>
       </div>
     </div>

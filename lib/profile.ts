@@ -1,3 +1,8 @@
+// The student's details from the Profile page, used to personalize every
+// email. They're saved to the student's account (see lib/account-data.ts) and
+// shared with the pages by app/account-data-provider.tsx.
+import { isRecord } from "./people";
+
 export type StudentProfile = {
   name: string;
   school: string;
@@ -16,57 +21,23 @@ export const EMPTY_PROFILE: StudentProfile = {
   experience: "",
 };
 
-export const PROFILE_STORAGE_KEY = "jetwork.student-profile";
-const PROFILE_UPDATED_EVENT = "jetwork-profile-updated";
+const PROFILE_FIELDS = Object.keys(EMPTY_PROFILE) as (keyof StudentProfile)[];
 
-export function subscribeToStudentProfile(onStoreChange: () => void) {
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(PROFILE_UPDATED_EVENT, onStoreChange);
+// Keeps only the known fields, as text, so anything else sent or saved is
+// ignored.
+export function readStudentProfile(value: unknown): StudentProfile {
+  const profile = { ...EMPTY_PROFILE };
+  if (!isRecord(value)) return profile;
 
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(PROFILE_UPDATED_EVENT, onStoreChange);
-  };
-}
-
-export function getStudentProfileSnapshot(): string {
-  try {
-    return window.localStorage.getItem(PROFILE_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
+  for (const field of PROFILE_FIELDS) {
+    const saved = value[field];
+    if (typeof saved === "string") profile[field] = saved;
   }
+  return profile;
 }
 
-export function getServerStudentProfileSnapshot(): string {
-  return "";
-}
-
-export function saveStudentProfile(profile: StudentProfile) {
-  window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-  window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT));
-}
-
-export function readStudentProfile(raw: string | null): StudentProfile {
-  if (!raw) return { ...EMPTY_PROFILE };
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return { ...EMPTY_PROFILE };
-    }
-
-    const saved = parsed as Partial<StudentProfile>;
-    return {
-      name: typeof saved.name === "string" ? saved.name : "",
-      school: typeof saved.school === "string" ? saved.school : "",
-      study: typeof saved.study === "string" ? saved.study : "",
-      year: typeof saved.year === "string" ? saved.year : "",
-      interests: typeof saved.interests === "string" ? saved.interests : "",
-      experience: typeof saved.experience === "string" ? saved.experience : "",
-    };
-  } catch {
-    return { ...EMPTY_PROFILE };
-  }
+export function isProfileEmpty(profile: StudentProfile): boolean {
+  return PROFILE_FIELDS.every((field) => !profile[field].trim());
 }
 
 export function formatStudentProfile(profile: StudentProfile): string {

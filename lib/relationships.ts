@@ -1,5 +1,6 @@
-// The student's relationships (a small CRM) are saved in this browser's
-// localStorage, the same way the profile is.
+// The student's relationships (a small CRM). They're saved to the student's
+// account (see lib/account-data.ts) and shared with the pages by
+// app/account-data-provider.tsx, which saves changes as they're made.
 import { isRecord } from "./people";
 
 // Ordered from least to most connected; sorting by status relies on this order.
@@ -45,9 +46,6 @@ export function isRelationshipDetails(value: unknown): value is RelationshipDeta
   return isRecord(value) && DETAIL_FIELDS.every((field) => typeof value[field] === "string");
 }
 
-const RELATIONSHIPS_STORAGE_KEY = "jetwork.relationships";
-const RELATIONSHIPS_UPDATED_EVENT = "jetwork-relationships-updated";
-
 export function createRelationship(): Relationship {
   return {
     id: crypto.randomUUID(),
@@ -60,38 +58,6 @@ export function createRelationship(): Relationship {
     lastContacted: "",
     notes: "",
   };
-}
-
-export function subscribeToRelationships(onStoreChange: () => void) {
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(RELATIONSHIPS_UPDATED_EVENT, onStoreChange);
-
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(RELATIONSHIPS_UPDATED_EVENT, onStoreChange);
-  };
-}
-
-export function getRelationshipsSnapshot(): string {
-  try {
-    return window.localStorage.getItem(RELATIONSHIPS_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-// null means "not read yet" (server render and hydration), so the page can
-// avoid flashing its empty state before the saved rows load.
-export function getServerRelationshipsSnapshot(): string | null {
-  return null;
-}
-
-// Applies a change to the latest saved rows and saves the result. Throws if
-// the browser won't let us write to localStorage.
-export function updateRelationships(change: (rows: Relationship[]) => Relationship[]) {
-  const next = change(readRelationships(getRelationshipsSnapshot()));
-  window.localStorage.setItem(RELATIONSHIPS_STORAGE_KEY, JSON.stringify(next));
-  window.dispatchEvent(new Event(RELATIONSHIPS_UPDATED_EVENT));
 }
 
 // Today as YYYY-MM-DD in the student's own time zone.
@@ -169,36 +135,36 @@ function findSamePersonByName(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-// Called after an email is sent from the Email page, with the details Gemini
-// read from "About the professional" (null when there were none or they
-// couldn't be read). It saves once, so the person never shows up twice: the
-// row that has that email is updated, or else the same person listed by name
-// without an email (see findSamePersonByName), or else a new row is added. The
-// row gets the email, today's date and Sent (a closer status is kept), and its
-// blank cells are filled from the details. Throws if the browser won't let us
-// save.
-export function recordSentEmail(email: string, details: RelationshipDetails | null) {
+// The list after an email is sent from the Email page, given the details
+// Gemini read from "About the professional" (null when there were none or they
+// couldn't be read). The person never shows up twice: the row that has that
+// email is updated, or else the same person listed by name without an email
+// (see findSamePersonByName), or else a new row is added. The row gets the
+// email, today's date and Sent (a closer status is kept), and its blank cells
+// are filled from the details.
+export function withSentEmail(
+  rows: Relationship[],
+  email: string,
+  details: RelationshipDetails | null,
+): Relationship[] {
   const today = todayStamp();
   const found = details ?? NO_DETAILS;
+  const match =
+    rows.find((row) => hasEmail(row.contact, email)) ?? findSamePersonByName(rows, found);
 
-  updateRelationships((rows) => {
-    const match =
-      rows.find((row) => hasEmail(row.contact, email)) ?? findSamePersonByName(rows, found);
+  if (!match) {
+    const row = { ...createRelationship(), contact: email, status: "contacted" as const, lastContacted: today };
+    return [...rows, fillBlanks(row, found)];
+  }
 
-    if (!match) {
-      const row = { ...createRelationship(), contact: email, status: "contacted" as const, lastContacted: today };
-      return [...rows, fillBlanks(row, found)];
-    }
-
-    const contact = hasEmail(match.contact, email)
-      ? match.contact
-      : [match.contact.trim(), email].filter(Boolean).join(", ");
-    const updated = fillBlanks(
-      { ...match, contact, status: statusAfterSending(match.status), lastContacted: today },
-      found,
-    );
-    return rows.map((row) => (row.id === match.id ? updated : row));
-  });
+  const contact = hasEmail(match.contact, email)
+    ? match.contact
+    : [match.contact.trim(), email].filter(Boolean).join(", ");
+  const updated = fillBlanks(
+    { ...match, contact, status: statusAfterSending(match.status), lastContacted: today },
+    found,
+  );
+  return rows.map((row) => (row.id === match.id ? updated : row));
 }
 
 function readString(value: unknown): string {
@@ -209,31 +175,39 @@ function readStatus(value: unknown): RelationshipStatus {
   return RELATIONSHIP_STATUSES.find((status) => status.value === value)?.value ?? "";
 }
 
-export function readRelationships(raw: string): Relationship[] {
-  if (!raw) return [];
+// Keeps only rows with an ID and only the known fields, as text, so anything
+// else sent or saved is ignored. Anything that isn't a list reads as empty.
+export function readRelationships(value: unknown): Relationship[] {
+  if (!Array.isArray(value)) return [];
 
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+  return value.filter(isRecord).flatMap((saved) =>
+    typeof saved.id === "string" && saved.id
+      ? [
+          {
+            id: saved.id,
+            name: readString(saved.name),
+            company: readString(saved.company),
+            position: readString(saved.position),
+            school: readString(saved.school),
+            contact: readString(saved.contact),
+            status: readStatus(saved.status),
+            lastContacted: readString(saved.lastContacted),
+            notes: readString(saved.notes),
+          },
+        ]
+      : [],
+  );
+}
 
-    return parsed.filter(isRecord).flatMap((saved) =>
-      typeof saved.id === "string" && saved.id
-        ? [
-            {
-              id: saved.id,
-              name: readString(saved.name),
-              company: readString(saved.company),
-              position: readString(saved.position),
-              school: readString(saved.school),
-              contact: readString(saved.contact),
-              status: readStatus(saved.status),
-              lastContacted: readString(saved.lastContacted),
-              notes: readString(saved.notes),
-            },
-          ]
-        : [],
-    );
-  } catch {
-    return [];
-  }
+// The list as it's saved, with the version the database gave that save (0
+// before the first save). See db/migrations/0004_profiles_and_relationships.sql.
+export type RelationshipList = { rows: Relationship[]; version: number };
+
+export function isRelationshipList(value: unknown): value is RelationshipList {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.rows) &&
+    typeof value.version === "number" &&
+    Number.isInteger(value.version)
+  );
 }

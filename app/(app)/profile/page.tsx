@@ -1,16 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
-import {
-  getServerStudentProfileSnapshot,
-  getStudentProfileSnapshot,
-  readStudentProfile,
-  saveStudentProfile,
-  subscribeToStudentProfile,
-  type StudentProfile,
-} from "../../../lib/profile";
+import { useRef, useState, type ChangeEvent } from "react";
+import type { StudentProfile } from "../../../lib/profile";
 import { ChevronDownIcon, SpinnerIcon, UploadIcon } from "../../../components/icons";
 import { useMessageBar } from "../../../components/message-bar";
+import { useAccountData } from "../../account-data-provider";
 
 const textFields: {
   key: "study" | "interests";
@@ -25,22 +19,23 @@ const graduationYears = [2026, 2027, 2028, 2029, 2030];
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 export default function ProfilePage() {
-  const savedProfile = useSyncExternalStore(
-    subscribeToStudentProfile,
-    getStudentProfileSnapshot,
-    getServerStudentProfileSnapshot,
-  );
+  const { profile, profileRevision, saveProfile } = useAccountData();
 
-  return (
-    <ProfileForm
-      key={savedProfile}
-      initialProfile={readStudentProfile(savedProfile)}
-    />
-  );
+  // The form keeps its own copy while the student edits. It starts over only
+  // when the saved profile is replaced from elsewhere (see profileRevision),
+  // not after its own Save, so the Saved checkmark stays.
+  return <ProfileForm key={profileRevision} initialProfile={profile} onSave={saveProfile} />;
 }
 
-function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
+function ProfileForm({
+  initialProfile,
+  onSave,
+}: {
+  initialProfile: StudentProfile;
+  onSave: (profile: StudentProfile) => Promise<void>;
+}) {
   const [profile, setProfile] = useState<StudentProfile>(initialProfile);
+  const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [isReadingResume, setIsReadingResume] = useState(false);
   const { showError, hideError } = useMessageBar();
@@ -52,14 +47,19 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
     setIsSaved(false);
   }
 
-  function saveProfile() {
+  async function saveProfile() {
+    setIsSaving(true);
     try {
-      saveStudentProfile(profile);
+      await onSave(profile);
       hideError();
       setIsSaved(true);
-    } catch {
+    } catch (error: unknown) {
       setIsSaved(false);
-      showError("Could not save the profile in this browser.");
+      showError(
+        error instanceof Error ? error.message : "Couldn't save your profile. Please try again.",
+      );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -222,11 +222,17 @@ function ProfileForm({ initialProfile }: { initialProfile: StudentProfile }) {
         <div className="flex items-center justify-end gap-4 border-t border-foreground/10 px-5 py-4 sm:px-6">
           <button
             type="button"
-            onClick={saveProfile}
+            onClick={() => void saveProfile()}
+            disabled={isSaving}
             className="btn btn-primary min-w-24"
-            aria-label={isSaved ? "Profile saved" : "Save profile"}
+            aria-label={isSaving ? "Saving profile" : isSaved ? "Profile saved" : "Save profile"}
           >
-            {isSaved ? (
+            {isSaving ? (
+              <>
+                <SpinnerIcon />
+                Saving…
+              </>
+            ) : isSaved ? (
               <>
                 <svg
                   aria-hidden="true"
