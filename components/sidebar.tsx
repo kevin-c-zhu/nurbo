@@ -90,6 +90,16 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
           </button>
         </form>
       </div>
+
+      {/* Wide screens only; on phones they're linked from the sign-in page. */}
+      <div className="hidden gap-3 px-2 pt-3 text-xs text-foreground/45 md:flex">
+        <Link href="/privacy" className="hover:text-foreground">
+          Privacy
+        </Link>
+        <Link href="/terms" className="hover:text-foreground">
+          Terms
+        </Link>
+      </div>
     </aside>
   );
 }

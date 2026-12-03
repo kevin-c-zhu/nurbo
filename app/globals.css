@@ -67,4 +67,30 @@ input:-webkit-autofill {
   .btn-secondary {
     @apply border border-foreground/25 text-foreground hover:border-foreground/40 hover:bg-foreground/10;
   }
+
+  /* The Privacy Policy and Terms of Service (app/(legal)). */
+  .legal h1 {
+    @apply text-2xl font-semibold tracking-tight text-accent;
+  }
+
+  .legal h2 {
+    @apply mt-10 text-lg font-semibold tracking-tight;
+  }
+
+  .legal p,
+  .legal ul {
+    @apply mt-3 text-sm leading-relaxed text-foreground/80;
+  }
+
+  .legal ul {
+    @apply list-disc space-y-1.5 pl-5;
+  }
+
+  .legal strong {
+    @apply font-semibold text-foreground;
+  }
+
+  .legal a {
+    @apply text-accent underline underline-offset-2 hover:text-accent/80;
+  }
 }

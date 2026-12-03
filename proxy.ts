@@ -1,6 +1,8 @@
 // Runs before every page request (Next.js's proxy, formerly middleware).
 // Visitors without a session cookie are sent to the sign-in page, which
-// remembers the page they asked for.
+// remembers the page they asked for. The sign-in page and the Privacy Policy
+// and Terms of Service are open to everyone; Google's sign-in screen links to
+// the last two.
 //
 // It only checks that the cookie exists, not that its session is valid,
 // because looking that up in the database on every request (prefetches
@@ -8,9 +10,11 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
+const PUBLIC_PAGES = new Set(["/sign-in", "/privacy", "/terms"]);
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/sign-in" || getSessionCookie(request)) {
+  if (PUBLIC_PAGES.has(pathname) || getSessionCookie(request)) {
     return NextResponse.next();
   }
 

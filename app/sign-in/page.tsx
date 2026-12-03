@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MailIcon, SearchIcon, SendIcon, UsersIcon } from "../../components/icons";
 import { getSignedInUser, safeNextPath } from "../../lib/session";
@@ -83,6 +84,18 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
             separately before Jetwork.ai can send email from your Gmail.
           </p>
         </div>
+
+        <p className="mt-5 text-center text-xs text-foreground/55">
+          By continuing, you agree to Jetwork.ai&apos;s{" "}
+          <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );
