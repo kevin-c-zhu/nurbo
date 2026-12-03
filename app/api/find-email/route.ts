@@ -4,6 +4,7 @@
 
 import { isEmailAddress, isRecord, type EmailLookup } from "../../../lib/people";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
+import { withUsageLimit } from "../../../lib/usage-limits";
 
 const HUNTER_EMAIL_FINDER_ENDPOINT = "https://api.hunter.io/v2/email-finder";
 
@@ -39,8 +40,12 @@ function notFound(message = ""): EmailLookup {
 }
 
 export async function POST(request: Request) {
-  if (!(await getSignedInUser())) return signInRequired();
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+  return withUsageLimit(user.id, "email-lookup", () => lookUpEmail(request));
+}
 
+async function lookUpEmail(request: Request): Promise<Response> {
   const body: unknown = await request.json().catch(() => null);
   const name = isRecord(body) ? clean(body.name, 120) : "";
   const company = isRecord(body) ? clean(body.organization, 200).split(",")[0].trim() : "";

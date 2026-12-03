@@ -3,10 +3,15 @@
 
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
+import { withUsageLimit } from "../../../lib/usage-limits";
 
 export async function POST(request: Request) {
-  if (!(await getSignedInUser())) return signInRequired();
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+  return withUsageLimit(user.id, "email-draft", () => draftEmail(request));
+}
 
+async function draftEmail(request: Request): Promise<Response> {
   const body = await request.json();
   const aboutYou = typeof body.aboutYou === "string" ? body.aboutYou.trim() : "";
   const aboutProfessional =

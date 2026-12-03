@@ -4,12 +4,17 @@
 
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
+import { withUsageLimit } from "../../../lib/usage-limits";
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 export async function POST(request: Request) {
-  if (!(await getSignedInUser())) return signInRequired();
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+  return withUsageLimit(user.id, "resume", () => parseResume(request));
+}
 
+async function parseResume(request: Request): Promise<Response> {
   // Reject oversized uploads before reading the whole body into memory.
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > MAX_RESUME_BYTES + 64 * 1024) {

@@ -10,6 +10,7 @@ import {
   type FacultyDetails,
 } from "../../../lib/people";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
+import { withUsageLimit } from "../../../lib/usage-limits";
 
 const FACULTY_SCHEMA = {
   type: "object",
@@ -58,8 +59,12 @@ function clean(value: unknown, maxLength: number): string {
 }
 
 export async function POST(request: Request) {
-  if (!(await getSignedInUser())) return signInRequired();
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+  return withUsageLimit(user.id, "faculty-page", () => readFacultyPage(request));
+}
 
+async function readFacultyPage(request: Request): Promise<Response> {
   const body: unknown = await request.json().catch(() => null);
   const url = isRecord(body) ? readUrl(body.url) : null;
   const name = isRecord(body) ? clean(body.name, 120) : "";

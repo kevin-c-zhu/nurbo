@@ -7,6 +7,7 @@ import { GeminiError, generateContent, getCandidateText } from "../../../lib/gem
 import { isRecord } from "../../../lib/people";
 import type { RelationshipDetails } from "../../../lib/relationships";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
+import { withUsageLimit } from "../../../lib/usage-limits";
 
 const DETAILS_SCHEMA = {
   type: "object",
@@ -45,8 +46,12 @@ async function generateWithRetry(body: object) {
 }
 
 export async function POST(request: Request) {
-  if (!(await getSignedInUser())) return signInRequired();
+  const user = await getSignedInUser();
+  if (!user) return signInRequired();
+  return withUsageLimit(user.id, "relationship-details", () => readRelationshipDetails(request));
+}
 
+async function readRelationshipDetails(request: Request): Promise<Response> {
   const body: unknown = await request.json().catch(() => null);
   const aboutProfessional =
     isRecord(body) && typeof body.aboutProfessional === "string"
