@@ -31,13 +31,6 @@ function redirectHome(request: Request, result: "connected" | "error"): Response
 }
 
 export async function GET(request: Request) {
-  if (process.env.NODE_ENV === "production") {
-    return Response.json(
-      { error: "Gmail sending isn't turned on for the live site yet." },
-      { status: 503 },
-    );
-  }
-
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");

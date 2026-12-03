@@ -46,13 +46,6 @@ function readEmailBody(value: unknown): SendEmailBody | null {
 }
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV === "production") {
-    return Response.json(
-      { error: "Gmail sending isn't turned on for the live site yet." },
-      { status: 503 },
-    );
-  }
-
   const user = await getSignedInUser();
   if (!user) return signInRequired();
 

@@ -23,7 +23,6 @@ import { useEmailDraft } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
-  enabled: boolean;
   configured: boolean;
   connected: boolean;
   email: string | null;
@@ -33,8 +32,6 @@ function isGoogleStatus(value: unknown): value is GoogleStatus {
   return (
     typeof value === "object" &&
     value !== null &&
-    "enabled" in value &&
-    typeof value.enabled === "boolean" &&
     "configured" in value &&
     typeof value.configured === "boolean" &&
     "connected" in value &&
@@ -364,18 +361,14 @@ export default function EmailComposer() {
                 <p className="field-hint wrap-anywhere">
                   Connected as <span className="text-foreground">{googleStatus.email}</span>
                 </p>
-              ) : googleStatus?.enabled && googleStatus.configured ? (
+              ) : googleStatus?.configured ? (
                 <p className="field-hint">
                   Connect a Google account to send email from its Gmail mailbox.
                 </p>
-              ) : googleStatus?.enabled ? (
-                <p className="field-hint">
-                  Google email setup is incomplete. Add the required settings from the README to
-                  your local environment, then restart the app.
-                </p>
               ) : googleStatus ? (
                 <p className="field-hint">
-                  Sending is disabled until Jetwork.ai has user sign-in and per-user mailbox storage.
+                  Google email setup is incomplete. Add the required settings from the README to
+                  the environment, then restart the app.
                 </p>
               ) : statusCheckFailed ? (
                 <p className="field-hint">Couldn&apos;t check the Google account status.</p>
@@ -392,7 +385,7 @@ export default function EmailComposer() {
             >
               Disconnect
             </button>
-          ) : googleStatus?.enabled && googleStatus.configured ? (
+          ) : googleStatus?.configured ? (
             <a href="/api/google/connect" className="btn btn-primary ml-5">
               Connect Gmail account
             </a>

@@ -83,7 +83,7 @@ Google does not charge a Gmail API fee per message. Google may show an unverifie
 
 ### Account and deployment boundary
 
-Each Gmail connection belongs to the user who made it. The Google connect, status, disconnect, and send endpoints look up the signed-in user from their session, refuse requests from anyone who isn't signed in, and only ever read or change that user's own connection. Deleting a user deletes their connection. These endpoints are still turned off in production until the site is deployed with a Google consent screen that allows its users (test users, or a verified app).
+Each Gmail connection belongs to the user who made it. The Google connect, status, disconnect, and send endpoints look up the signed-in user from their session, refuse requests from anyone who isn't signed in, and only ever read or change that user's own connection. Deleting a user deletes their connection. Sending from Gmail is a sensitive Google permission: while the Google consent screen is in Testing, only its test users can connect Gmail, and once it's published, students see Google's "unverified app" warning until Google verifies the app.
 
 ## Finding people to contact
 

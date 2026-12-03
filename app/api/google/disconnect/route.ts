@@ -4,13 +4,6 @@ import { getSignedInUser, signInRequired } from "../../../../lib/session";
 export const runtime = "nodejs";
 
 export async function POST() {
-  if (process.env.NODE_ENV === "production") {
-    return Response.json(
-      { error: "Gmail sending isn't turned on for the live site yet." },
-      { status: 503 },
-    );
-  }
-
   const user = await getSignedInUser();
   if (!user) return signInRequired();
 

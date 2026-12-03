@@ -11,13 +11,6 @@ function redirectToHome(request: Request, result: string): Response {
 }
 
 export async function GET(request: Request) {
-  if (process.env.NODE_ENV === "production") {
-    return Response.json(
-      { error: "Gmail sending isn't turned on for the live site yet." },
-      { status: 503 },
-    );
-  }
-
   // The connection is saved under whoever is signed in when Google sends the
   // student back (see ../callback), so they need to be signed in to start.
   if (!(await getSignedInUser())) {
