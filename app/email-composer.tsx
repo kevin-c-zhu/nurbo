@@ -342,113 +342,76 @@ export default function EmailComposer() {
     }
   }
 
+  // One box. On wide screens it fills the rest of the window (see app/(app)/page.tsx)
+  // and splits in two: finding the professional on the left, the email on the
+  // right. The people finder chat and the email body stretch to fill it and
+  // scroll inside, so the page itself doesn't scroll. Narrower screens stack
+  // the steps in order and scroll as usual.
   return (
-    <div className="mt-8 grid gap-6 xl:grid-cols-2 xl:items-start">
-      <div className="space-y-6">
-        <section className="card flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5">
-          <div className="flex min-w-0 flex-auto items-start gap-3">
-            <span
-              aria-hidden="true"
-              className={`mt-1.5 size-2 shrink-0 rounded-full ${
-                googleStatus?.connected
-                  ? "bg-accent ring-4 ring-accent/15"
-                  : "bg-foreground/25"
-              }`}
-            />
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold">Sending account</h2>
-              {googleStatus?.connected ? (
-                <p className="field-hint wrap-anywhere">
-                  Connected as <span className="text-foreground">{googleStatus.email}</span>
-                </p>
-              ) : googleStatus?.configured ? (
-                <p className="field-hint">
-                  Connect a Google account to send email from its Gmail mailbox.
-                </p>
-              ) : googleStatus ? (
-                <p className="field-hint">
-                  Google email setup is incomplete. Add the required settings from the README to
-                  the environment, then restart the app.
-                </p>
-              ) : statusCheckFailed ? (
-                <p className="field-hint">Couldn&apos;t check the Google account status.</p>
-              ) : (
-                <p className="field-hint">Checking Google account status…</p>
-              )}
-            </div>
-          </div>
-          {googleStatus?.connected ? (
-            <button
-              type="button"
-              onClick={handleDisconnect}
-              className="btn btn-secondary ml-5 px-3 py-1.5"
-            >
-              Disconnect
-            </button>
-          ) : googleStatus?.configured ? (
-            <a href="/api/google/connect" className="btn btn-primary ml-5">
-              Connect Gmail account
-            </a>
-          ) : null}
-        </section>
-
-        <section className="card p-5">
+    <div className="card mt-8 grid grid-cols-1 xl:min-h-0 xl:flex-1 xl:grid-cols-2 xl:grid-rows-1">
+      <div className="flex min-h-0 flex-col">
+        <section className="flex min-h-0 flex-col p-5 xl:flex-1">
           <div className="flex items-start gap-3">
             <StepBadge step={1} />
             <div>
               <h2 className="text-sm font-semibold">Find the professional</h2>
-              <p className="field-hint">
-                Chat about who you want to meet, then pick someone from the results.
-              </p>
+              <p className="field-hint">Describe who you want to meet, then pick someone.</p>
             </div>
           </div>
           <PeopleFinder aboutYou={aboutYou} isDrafting={isLoading} onSelect={handleSelectPerson} />
         </section>
-      </div>
 
-      <div className="space-y-6">
-        <section ref={aboutSectionRef} className="card scroll-mt-6 p-5">
-          <div className="flex items-start gap-3">
+        {/* Picking someone drafts the email on its own, so Generate is mostly for
+            details typed in by hand or a fresh draft. That's why it's outlined, not
+            green like Send. It sits beside the heading, or under the box on
+            phones, where the heading needs the whole width. */}
+        <section
+          ref={aboutSectionRef}
+          className="grid scroll-mt-6 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-foreground/10 p-5"
+        >
+          <div className="col-span-2 flex items-start gap-3 sm:col-span-1">
             <StepBadge step={2} />
             <div>
               <label htmlFor="about-professional" className="field-label">
                 About the professional
               </label>
               <p className="field-hint">
-                Pick someone from the results to populate their info, or input details manually.
+                Filled in when you pick someone.
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleGenerate()}
+            disabled={isLoading}
+            className="btn btn-secondary order-last col-span-2 mt-4 justify-self-end sm:order-none sm:col-span-1 sm:mt-0"
+          >
+            {isLoading ? (
+              <>
+                <SpinnerIcon />
+                Generating…
+              </>
+            ) : (
+              <>
+                <SparklesIcon />
+                Generate email
+              </>
+            )}
+          </button>
           <textarea
             id="about-professional"
-            className="input mt-4 min-h-36 resize-y"
+            className="input col-span-2 mt-4 min-h-36 resize-y xl:min-h-24"
             placeholder="Example: Jordan Lee, PM at Stripe, Vanderbilt alumnus, Change++ alumnus"
             value={aboutProfessional}
             onChange={(event) => setAboutProfessional(event.target.value)}
           />
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={() => void handleGenerate()}
-              disabled={isLoading}
-              className="btn btn-primary"
-            >
-              {isLoading ? (
-                <>
-                  <SpinnerIcon />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  <SparklesIcon />
-                  Generate email
-                </>
-              )}
-            </button>
-          </div>
         </section>
+      </div>
 
-        <section className="card p-5">
+      {/* The email, with the sending account in its own section underneath,
+          the same shape as step 2 on the left. */}
+      <div className="flex min-h-0 flex-col border-t border-foreground/10 xl:border-t-0 xl:border-l">
+        <section className="flex min-h-0 flex-col p-5 xl:flex-1">
           <div className="flex items-start gap-3">
             <StepBadge step={3} />
             <div>
@@ -457,7 +420,7 @@ export default function EmailComposer() {
             </div>
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 flex min-h-0 flex-1 flex-col gap-5">
             <div>
               <label htmlFor="recipient-email" className="field-label">
                 Recipient
@@ -502,13 +465,13 @@ export default function EmailComposer() {
               />
             </div>
 
-            <div>
+            <div className="flex min-h-0 flex-1 flex-col">
               <label htmlFor="email-draft" className="field-label">
                 Email body
               </label>
               <textarea
                 id="email-draft"
-                className="input mt-2 min-h-80 resize-y leading-relaxed"
+                className="input mt-2 min-h-80 flex-1 resize-y leading-relaxed xl:min-h-0 xl:resize-none"
                 placeholder="Your generated email will appear here."
                 value={emailDraft}
                 onChange={(event) => setEmailDraft(event.target.value)}
@@ -516,7 +479,7 @@ export default function EmailComposer() {
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end border-t border-foreground/10 pt-5">
+          <div className="mt-4 flex justify-end">
             <button
               type="button"
               onClick={handleSend}
@@ -536,6 +499,50 @@ export default function EmailComposer() {
               )}
             </button>
           </div>
+        </section>
+
+        <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-foreground/10 p-5">
+          <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                googleStatus?.connected ? "bg-accent ring-4 ring-accent/15" : "bg-foreground/25"
+              }`}
+            />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold">Sending account</h2>
+              {googleStatus?.connected ? (
+                // One line; a long address is cut short, with the whole of it on hover.
+                <p className="field-hint truncate" title={googleStatus.email ?? undefined}>
+                  Connected as <span className="text-foreground">{googleStatus.email}</span>
+                </p>
+              ) : googleStatus?.configured ? (
+                <p className="field-hint">Not connected yet.</p>
+              ) : googleStatus ? (
+                <p className="field-hint">
+                  Google email setup is incomplete. Add the required settings from the README to
+                  the environment, then restart the app.
+                </p>
+              ) : statusCheckFailed ? (
+                <p className="field-hint">Couldn&apos;t check the Google account status.</p>
+              ) : (
+                <p className="field-hint">Checking Google account status…</p>
+              )}
+            </div>
+          </div>
+          {googleStatus?.connected ? (
+            <button
+              type="button"
+              onClick={handleDisconnect}
+              className="btn btn-secondary ml-auto px-3 py-1.5"
+            >
+              Disconnect
+            </button>
+          ) : googleStatus?.configured ? (
+            <a href="/api/google/connect" className="btn btn-primary ml-auto">
+              Connect Gmail account
+            </a>
+          ) : null}
         </section>
       </div>
     </div>

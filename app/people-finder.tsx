@@ -201,10 +201,12 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     !isSearching && lastMessage?.role === "assistant" && lastMessage.people.length > 0;
 
   return (
-    <div className="mt-4">
+    // On wide screens the chat fills the space the Email page's box gives it
+    // and scrolls inside; on narrower ones it has a set height range.
+    <div className="mt-4 flex min-h-0 flex-1 flex-col">
       <div
         ref={logRef}
-        className="relative max-h-[34rem] min-h-64 overflow-y-auto rounded-lg border border-foreground/10 bg-background p-3"
+        className="relative max-h-[34rem] min-h-64 overflow-y-auto rounded-lg border border-foreground/10 bg-background p-3 xl:max-h-none xl:min-h-0 xl:flex-1"
       >
         <ol className="space-y-4" aria-live="polite">
           {messages.length === 0 ? (
