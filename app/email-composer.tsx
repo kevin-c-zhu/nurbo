@@ -4,7 +4,7 @@
 // (remembering what the user typed) and respond to button clicks.
 import { useEffect, useRef, useState } from "react";
 import { formatStudentProfile } from "../lib/profile";
-import { SendIcon, SparklesIcon, SpinnerIcon } from "../components/icons";
+import { CheckIcon, SendIcon, SparklesIcon, SpinnerIcon } from "../components/icons";
 import { useMessageBar } from "../components/message-bar";
 import {
   formatPersonDetails,
@@ -19,7 +19,7 @@ import {
   type RelationshipDetails,
 } from "../lib/relationships";
 import { useAccountData } from "./account-data-provider";
-import { useEmailDraft } from "./email-draft-provider";
+import { useEmailDraft, type SentEmail } from "./email-draft-provider";
 import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
@@ -52,6 +52,7 @@ export default function EmailComposer() {
   const [emailDraft, setEmailDraft] = draft.emailDraft;
   const [recipientNote, setRecipientNote] = draft.recipientNote;
   const emailLookupRef = draft.emailLookupRef;
+  const [lastSent, setLastSent] = draft.lastSent;
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const { showMessage, showError, hideMessage, hideError } = useMessageBar();
@@ -59,6 +60,23 @@ export default function EmailComposer() {
   const [statusCheckFailed, setStatusCheckFailed] = useState(false);
   const [isFindingEmail, setIsFindingEmail] = useState(false);
   const aboutSectionRef = useRef<HTMLElement>(null);
+
+  // Send stays locked after an email goes out until the sending account,
+  // recipient, subject or body changes, so a second click can't send the same
+  // email to the same person again. Capitals in the address and spaces at
+  // either end don't count as changes.
+  const outgoing: SentEmail = {
+    from: googleStatus?.email ?? "",
+    to: recipientEmail.trim().toLowerCase(),
+    subject: subjectLine.trim(),
+    body: emailDraft.trim(),
+  };
+  const alreadySent =
+    lastSent !== null &&
+    lastSent.from === outgoing.from &&
+    lastSent.to === outgoing.to &&
+    lastSent.subject === outgoing.subject &&
+    lastSent.body === outgoing.body;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -257,6 +275,7 @@ export default function EmailComposer() {
 
   async function handleSend() {
     hideMessage();
+    if (alreadySent) return;
 
     if (!recipientEmail.trim() || !subjectLine.trim() || !emailDraft.trim()) {
       showError("Enter a recipient, subject, and email body before sending.");
@@ -272,6 +291,7 @@ export default function EmailComposer() {
     // the email is sending.
     const recipient = recipientEmail.trim();
     const about = aboutProfessional;
+    const sending = outgoing;
 
     setIsSending(true);
     try {
@@ -296,6 +316,7 @@ export default function EmailComposer() {
         return;
       }
 
+      setLastSent(sending);
       showMessage("Email sent.");
       void addToRelationships(recipient, about);
     } catch {
@@ -480,24 +501,39 @@ export default function EmailComposer() {
           </div>
 
           <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={isSending || !googleStatus?.connected}
-              className="btn btn-primary"
+            {/* The tooltip is on a wrapper because some browsers don't show
+                tooltips on disabled buttons. */}
+            <span
+              title={
+                alreadySent
+                  ? "Change the recipient, subject or body to send another."
+                  : undefined
+              }
             >
-              {isSending ? (
-                <>
-                  <SpinnerIcon />
-                  Sending…
-                </>
-              ) : (
-                <>
-                  <SendIcon />
-                  Send email
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={isSending || !googleStatus?.connected || alreadySent}
+                className="btn btn-primary"
+              >
+                {isSending ? (
+                  <>
+                    <SpinnerIcon />
+                    Sending…
+                  </>
+                ) : alreadySent ? (
+                  <>
+                    <CheckIcon />
+                    Sent
+                  </>
+                ) : (
+                  <>
+                    <SendIcon />
+                    Send email
+                  </>
+                )}
+              </button>
+            </span>
           </div>
         </section>
 

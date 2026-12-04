@@ -26,6 +26,15 @@ import type { Message } from "./people-finder";
 
 type StateTuple<T> = [T, Dispatch<SetStateAction<T>>];
 
+// The last email sent from the Email page, as compared before sending another:
+// the address in lowercase, and everything trimmed.
+export type SentEmail = {
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+};
+
 type EmailDraft = {
   aboutProfessional: StateTuple<string>;
   recipientEmail: StateTuple<string>;
@@ -38,6 +47,9 @@ type EmailDraft = {
   chatMessages: StateTuple<Message[]>;
   chatInput: StateTuple<string>;
   selectedPersonId: StateTuple<string | null>;
+  // Kept here so Send stays locked after visiting another page. Not part of
+  // saveBeforeLeaving: that only runs when Gmail isn't connected.
+  lastSent: StateTuple<SentEmail | null>;
   // Call right before a link that leaves the site and comes back.
   saveBeforeLeaving: () => void;
 };
@@ -112,6 +124,7 @@ export function EmailDraftProvider({
   const chatMessages = useState<Message[]>([]);
   const chatInput = useState("");
   const selectedPersonId = useState<string | null>(null);
+  const lastSent = useState<SentEmail | null>(null);
 
   // After mounting rather than in the initial state, so the server-rendered
   // page and the first render in the browser match.
@@ -162,6 +175,7 @@ export function EmailDraftProvider({
         chatMessages,
         chatInput,
         selectedPersonId,
+        lastSent,
         saveBeforeLeaving,
       }}
     >
