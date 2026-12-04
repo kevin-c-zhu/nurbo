@@ -539,7 +539,12 @@ export default function EmailComposer() {
               Disconnect
             </button>
           ) : googleStatus?.configured ? (
-            <a href="/api/google/connect" className="btn btn-primary ml-auto">
+            // Connecting leaves the site and reloads it, so the draft is saved first.
+            <a
+              href="/api/google/connect"
+              onClick={() => draft.saveBeforeLeaving()}
+              className="btn btn-primary ml-auto"
+            >
               Connect Gmail account
             </a>
           ) : null}
