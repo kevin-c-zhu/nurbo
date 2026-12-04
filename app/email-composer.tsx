@@ -2,9 +2,15 @@
 
 // This file is a Client Component. That means it can use React state
 // (remembering what the user typed) and respond to button clicks.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatStudentProfile } from "../lib/profile";
-import { CheckIcon, SendIcon, SparklesIcon, SpinnerIcon } from "../components/icons";
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  SendIcon,
+  SparklesIcon,
+  SpinnerIcon,
+} from "../components/icons";
 import { useMessageBar } from "../components/message-bar";
 import {
   formatPersonDetails,
@@ -55,6 +61,8 @@ export default function EmailComposer() {
   const [lastSent, setLastSent] = draft.lastSent;
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [revisionRequest, setRevisionRequest] = useState("");
+  const [isRevising, setIsRevising] = useState(false);
   const { showMessage, showError, hideMessage, hideError } = useMessageBar();
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [statusCheckFailed, setStatusCheckFailed] = useState(false);
@@ -273,6 +281,71 @@ export default function EmailComposer() {
     updateRelationships((rows) => withSentEmail(rows, email, details));
   }
 
+  // Asks the AI to change the current draft (including the student's own
+  // edits) the way they describe. Undo in the message bar puts back the
+  // version from before.
+  async function handleRevise(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const change = revisionRequest.trim();
+    if (!change || isRevising || isLoading) return;
+
+    hideError();
+    if (!emailDraft.trim()) {
+      showError("Write or generate an email first, then ask for changes.");
+      return;
+    }
+
+    const before = { subject: subjectLine, body: emailDraft };
+    setIsRevising(true);
+    try {
+      const response = await fetch("/api/revise-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          request: change,
+          subject: subjectLine,
+          body: emailDraft,
+          aboutYou,
+          aboutProfessional,
+        }),
+      });
+      const data: unknown = await response.json();
+
+      if (
+        !response.ok ||
+        typeof data !== "object" ||
+        data === null ||
+        !("subject" in data) ||
+        typeof data.subject !== "string" ||
+        !("body" in data) ||
+        typeof data.body !== "string"
+      ) {
+        const message =
+          typeof data === "object" && data !== null && "error" in data &&
+          typeof data.error === "string"
+            ? data.error
+            : "Could not revise the email. Please try again.";
+        showError(message);
+        return;
+      }
+
+      setSubjectLine(data.subject);
+      setEmailDraft(data.body);
+      setRevisionRequest("");
+      showMessage("Email revised.", {
+        label: "Undo",
+        onClick: () => {
+          setSubjectLine(before.subject);
+          setEmailDraft(before.body);
+        },
+      });
+    } catch {
+      showError("Couldn't reach Jetwork. Check your connection and try again.");
+    } finally {
+      setIsRevising(false);
+    }
+  }
+
   async function handleSend() {
     hideMessage();
     if (alreadySent) return;
@@ -481,6 +554,7 @@ export default function EmailComposer() {
                 maxLength={255}
                 className="input mt-2"
                 placeholder="Fellow Vanderbilt alum — quick question"
+                readOnly={isRevising}
                 value={subjectLine}
                 onChange={(event) => setSubjectLine(event.target.value)}
               />
@@ -494,16 +568,50 @@ export default function EmailComposer() {
                 id="email-draft"
                 className="input mt-2 min-h-80 flex-1 resize-y leading-relaxed xl:min-h-0 xl:resize-none"
                 placeholder="Your generated email will appear here."
+                readOnly={isRevising}
                 value={emailDraft}
                 onChange={(event) => setEmailDraft(event.target.value)}
               />
             </div>
           </div>
 
-          <div className="mt-4 flex justify-end">
+          {/* Beside Send, a box for asking the AI to change the draft. It's
+              always there, so the email body never changes height, and it's
+              the same height as Send. Enter there revises; it never sends. */}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <form onSubmit={handleRevise} className="min-w-0 flex-1 basis-56">
+              <label htmlFor="revise-request" className="sr-only">
+                Ask for changes to the email
+              </label>
+              <div className="relative">
+                <SparklesIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-foreground/40" />
+                <input
+                  id="revise-request"
+                  type="text"
+                  maxLength={500}
+                  autoComplete="off"
+                  className="input h-9 py-0 pr-11 pl-9"
+                  placeholder="Ask for changes, like “shorter”"
+                  value={revisionRequest}
+                  onChange={(event) => setRevisionRequest(event.target.value)}
+                  disabled={isRevising || isLoading}
+                />
+                <button
+                  type="submit"
+                  aria-label="Revise email"
+                  title="Revise email"
+                  disabled={!revisionRequest.trim() || isRevising || isLoading}
+                  className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {isRevising ? <SpinnerIcon /> : <ArrowUpIcon className="size-4" />}
+                </button>
+              </div>
+            </form>
+
             {/* The tooltip is on a wrapper because some browsers don't show
                 tooltips on disabled buttons. */}
             <span
+              className="ml-auto"
               title={
                 alreadySent
                   ? "Change the recipient, subject or body to send another."
@@ -513,7 +621,7 @@ export default function EmailComposer() {
               <button
                 type="button"
                 onClick={handleSend}
-                disabled={isSending || !googleStatus?.connected || alreadySent}
+                disabled={isSending || isRevising || !googleStatus?.connected || alreadySent}
                 className="btn btn-primary"
               >
                 {isSending ? (

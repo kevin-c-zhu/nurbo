@@ -76,8 +76,9 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Google Gemini</strong> (AI) receives your profile, your people finder messages,
-          the details about the professional you&apos;re writing to, resumes you upload, and the
-          public faculty pages you pick, to find people, draft emails and fill in details.
+          the details about the professional you&apos;re writing to, the email drafts you ask it to
+          revise and the changes you ask for, resumes you upload, and the public faculty pages you
+          pick, to find people, draft and revise emails, and fill in details.
         </li>
         <li>
           <strong>Tavily</strong> (web search) receives search queries based on your people finder

@@ -30,11 +30,12 @@ export const USAGE_LIMITS = {
     noun: "email lookups",
     action: "look up emails",
   },
+  // Generating a draft and revising one share this limit.
   "email-draft": {
-    limit: 30,
+    limit: 60,
     window: "day",
-    noun: "email drafts",
-    action: "draft emails",
+    noun: "email drafts and revisions",
+    action: "draft or revise emails",
   },
   "faculty-page": {
     limit: 30,
