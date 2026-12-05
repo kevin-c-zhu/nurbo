@@ -5,13 +5,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "../app/auth-actions";
 import type { SignedInUser } from "../lib/session";
-import { MailIcon, SendIcon, SignOutIcon, UserIcon, UsersIcon } from "./icons";
+import { MailIcon, SendIcon, SettingsIcon, SignOutIcon, UserIcon, UsersIcon } from "./icons";
 
+// On phones the links share one row, which has no room for a fourth, so
+// Settings is a gear beside Sign out there instead (see below).
 const navLinks = [
   { href: "/", label: "Email", Icon: MailIcon },
   { href: "/relationships", label: "Relationships", Icon: UsersIcon },
   { href: "/profile", label: "Profile", Icon: UserIcon },
+  { href: "/settings", label: "Settings", Icon: SettingsIcon, wideScreensOnly: true },
 ];
+
+function linkColors(isActive: boolean) {
+  return isActive
+    ? "bg-accent/10 text-accent"
+    : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground";
+}
 
 export default function Sidebar({ user }: { user: SignedInUser }) {
   const pathname = usePathname();
@@ -36,18 +45,14 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
         aria-label="Main navigation"
         className="order-2 flex basis-full gap-1 md:order-none md:mt-6 md:basis-auto md:flex-col"
       >
-        {navLinks.map(({ href, label, Icon }) => {
+        {navLinks.map(({ href, label, Icon, wideScreensOnly }) => {
           const isActive = pathname === href;
           return (
             <Link
               key={href}
               href={href}
               aria-current={isActive ? "page" : undefined}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-                isActive
-                  ? "bg-accent/10 text-accent"
-                  : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground"
-              }`}
+              className={`${wideScreensOnly ? "hidden md:flex" : "flex"} items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${linkColors(isActive)}`}
             >
               <Icon className="size-4" />
               {label}
@@ -79,6 +84,15 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
           <span className="block truncate text-sm font-medium">{user.name}</span>
           <span className="block truncate text-xs text-foreground/55">{user.email}</span>
         </span>
+        <Link
+          href="/settings"
+          title="Settings"
+          aria-current={pathname === "/settings" ? "page" : undefined}
+          className={`rounded-lg p-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent md:hidden ${linkColors(pathname === "/settings")}`}
+        >
+          <SettingsIcon className="size-4" />
+          <span className="sr-only">Settings</span>
+        </Link>
         <form action={signOut}>
           <button
             type="submit"
