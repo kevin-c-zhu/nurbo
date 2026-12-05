@@ -350,6 +350,15 @@ export default function EmailComposer() {
     hideMessage();
     if (alreadySent) return;
 
+    // A change typed in the revise box but not applied yet means the student
+    // isn't done with the draft, so this version isn't sent.
+    if (revisionRequest.trim()) {
+      showError(
+        "You typed a change that hasn't been applied. Press Enter to apply it, or clear the box to send the email as is.",
+      );
+      return;
+    }
+
     if (!recipientEmail.trim() || !subjectLine.trim() || !emailDraft.trim()) {
       showError("Enter a recipient, subject, and email body before sending.");
       return;
