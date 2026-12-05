@@ -1,11 +1,11 @@
 "use client";
 
-// The student's profile and relationships, saved to their account so they
-// follow the student to any browser and stay private on shared computers.
-// This provider lives in the layout the app's pages share
-// (app/(app)/layout.tsx), which reads both from the database, so the pages
-// have them right away. The API routes it calls are /api/profile and
-// /api/relationships.
+// The student's profile, relationships and email rules, saved to their
+// account so they follow the student to any browser and stay private on
+// shared computers. This provider lives in the layout the app's pages share
+// (app/(app)/layout.tsx), which reads them from the database, so the pages
+// have them right away. The API routes it calls are /api/profile,
+// /api/relationships and /api/email-rules.
 import {
   createContext,
   useCallback,
@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMessageBar } from "../components/message-bar";
+import { readEmailRules } from "../lib/email-rules";
 import { isRecord } from "../lib/people";
 import { isProfileEmpty, readStudentProfile, type StudentProfile } from "../lib/profile";
 import { createRelationshipSaver, type Change } from "../lib/relationship-saver";
@@ -33,6 +34,14 @@ type AccountData = {
   // Changes the list on screen right away and saves it shortly after. The
   // change gets the latest list, so write it like a setState updater.
   updateRelationships: (change: Change) => void;
+  // The rules from the Settings page for every email Jetwork writes.
+  emailRules: string[];
+  // Changes the rules on screen right away and saves them to the account.
+  // The change gets the latest rules, so write it like a setState updater; it
+  // can throw an Error to refuse. If the save fails, the rules on screen go
+  // back to the saved ones. Either way, it throws an Error with a message to
+  // show.
+  saveEmailRules: (change: (rules: string[]) => string[]) => Promise<void>;
 };
 
 const AccountDataContext = createContext<AccountData | null>(null);
@@ -67,6 +76,26 @@ async function putProfile(profile: StudentProfile): Promise<void> {
   }
 }
 
+// Returns the rules as saved, tidied up by the server.
+async function putEmailRules(rules: string[]): Promise<string[]> {
+  let response: Response;
+  try {
+    response = await fetch("/api/email-rules", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rules }),
+    });
+  } catch {
+    throw new Error("Couldn't reach Jetwork to save your rules. Check your connection and try again.");
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(readError(data, "Couldn't save your rules. Please try again."));
+  }
+  return (isRecord(data) && readEmailRules(data.rules)) || rules;
+}
+
 // What the browser saved under a key, parsed, or undefined if nothing was
 // saved (or the browser won't say).
 function readBrowserValue(key: string): unknown {
@@ -87,10 +116,12 @@ function removeBrowserValue(key: string) {
 export function AccountDataProvider({
   initialProfile,
   initialRelationships,
+  initialEmailRules,
   children,
 }: {
   initialProfile: StudentProfile;
   initialRelationships: RelationshipList;
+  initialEmailRules: string[];
   children: ReactNode;
 }) {
   const { showMessage, showError } = useMessageBar();
@@ -99,6 +130,18 @@ export function AccountDataProvider({
   // Counts profile saves, so a refresh that started before one is ignored.
   const profileSavesRef = useRef(0);
   const [relationships, setRelationships] = useState(initialRelationships.rows);
+  const [emailRules, setEmailRules] = useState(initialEmailRules);
+  // The rules on screen, including changes still saving, for the next change
+  // to start from.
+  const emailRulesRef = useRef(initialEmailRules);
+  // The rules as last saved or loaded, to go back to if a save fails.
+  const savedEmailRulesRef = useRef(initialEmailRules);
+  // Counts rule changes, so only the latest one's result is shown, and a
+  // refresh that started before one is ignored.
+  const emailRuleSavesRef = useRef(0);
+  // Each save waits for the one before, so they reach the server in order.
+  // Changes can come quickly, like deleting a few rules in a row.
+  const emailRuleQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const [saver] = useState(() =>
     createRelationshipSaver(initialRelationships, {
@@ -118,6 +161,39 @@ export function AccountDataProvider({
     setProfile(next);
   }, []);
 
+  const saveEmailRules = useCallback((change: (rules: string[]) => string[]) => {
+    let next: string[];
+    try {
+      next = change(emailRulesRef.current);
+    } catch (error: unknown) {
+      return Promise.reject(error);
+    }
+    const save = ++emailRuleSavesRef.current;
+    emailRulesRef.current = next;
+    setEmailRules(next);
+
+    // Shows how the save turned out, unless a later change has put newer
+    // rules on screen since.
+    function show(rules: string[]) {
+      if (save !== emailRuleSavesRef.current) return;
+      emailRulesRef.current = rules;
+      setEmailRules(rules);
+    }
+
+    const result = emailRuleQueueRef.current.then(async () => {
+      try {
+        savedEmailRulesRef.current = await putEmailRules(next);
+        show(savedEmailRulesRef.current);
+      } catch (error: unknown) {
+        show(savedEmailRulesRef.current);
+        throw error;
+      }
+    });
+    // A failed save doesn't stop the ones after it.
+    emailRuleQueueRef.current = result.catch(() => {});
+    return result;
+  }, []);
+
   // Saves waiting edits when the student leaves the tab, warns before closing
   // it while they're still saving, and checks for changes made elsewhere when
   // the student comes back.
@@ -135,11 +211,26 @@ export function AccountDataProvider({
       } catch {}
     }
 
+    async function refreshEmailRules() {
+      const saves = emailRuleSavesRef.current;
+      try {
+        const response = await fetch("/api/email-rules", { cache: "no-store" });
+        const data: unknown = await response.json();
+        const rules = isRecord(data) ? readEmailRules(data.rules) : null;
+        if (response.ok && rules && saves === emailRuleSavesRef.current) {
+          emailRulesRef.current = rules;
+          savedEmailRulesRef.current = rules;
+          setEmailRules(rules);
+        }
+      } catch {}
+    }
+
     function refresh() {
       if (Date.now() - lastRefresh < REFRESH_GAP_MS) return;
       lastRefresh = Date.now();
       void saver.refresh();
       void refreshProfile();
+      void refreshEmailRules();
     }
 
     function handleVisibilityChange() {
@@ -208,8 +299,10 @@ export function AccountDataProvider({
       saveProfile,
       relationships,
       updateRelationships: saver.update,
+      emailRules,
+      saveEmailRules,
     }),
-    [profile, profileRevision, saveProfile, relationships, saver],
+    [profile, profileRevision, saveProfile, relationships, saver, emailRules, saveEmailRules],
   );
 
   return <AccountDataContext value={value}>{children}</AccountDataContext>;

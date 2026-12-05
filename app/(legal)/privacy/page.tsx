@@ -32,8 +32,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>What you enter:</strong> your profile (name, school, majors and minors,
-          graduation year, career interests and experience), your Relationships list, and what you
-          type into the people finder and the email composer.
+          graduation year, career interests and experience), the email rules you add in Settings,
+          your Relationships list, and what you type into the people finder and the email
+          composer.
         </li>
         <li>
           <strong>Resumes you upload:</strong> read once to fill in your Experience field. Jetwork
@@ -64,7 +65,8 @@ export default function PrivacyPage() {
       <h2>How we use it</h2>
       <ul>
         <li>
-          To run Jetwork&apos;s features: saving your profile and Relationships, finding people,
+          To run Jetwork&apos;s features: saving your profile, email rules and Relationships,
+          finding people,
           drafting emails, looking up email addresses, and sending the emails you choose to send.
         </li>
         <li>To keep Jetwork secure and to apply usage limits.</li>
@@ -75,7 +77,8 @@ export default function PrivacyPage() {
       <p>Each feature sends only what it needs to these services:</p>
       <ul>
         <li>
-          <strong>Google Gemini</strong> (AI) receives your profile, your people finder messages,
+          <strong>Google Gemini</strong> (AI) receives your profile, your email rules, your people
+          finder messages,
           the details about the professional you&apos;re writing to, the email drafts you ask it to
           revise and the changes you ask for, resumes you upload, and the public faculty pages you
           pick, to find people, draft and revise emails, and fill in details.
@@ -127,14 +130,18 @@ export default function PrivacyPage() {
 
       <h2>How long we keep it</h2>
       <p>
-        Your account, profile and Relationships are kept until you delete them or ask us to
+        Your account, profile, email rules and Relationships are kept until you delete them or ask
+        us to
         delete your account. Records of when you used features with usage limits stop counting
         after 30 days and are deleted the next time you use one of those features.
       </p>
 
       <h2>Your choices</h2>
       <ul>
-        <li>Edit your profile and Relationships, or remove people from Relationships, at any time.</li>
+        <li>
+          Edit your profile, email rules and Relationships, or remove people from Relationships, at
+          any time.
+        </li>
         <li>
           Export your Relationships as a CSV file from the Relationships page.
         </li>

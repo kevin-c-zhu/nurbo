@@ -1,8 +1,11 @@
 // Revises an email draft the way the student asks ("make it shorter",
 // "mention my internship"), starting from the draft as it is now, including
 // any edits they made by hand. Shares the "email-draft" usage limit with
-// generating a draft (lib/usage-limits.ts).
+// generating a draft (lib/usage-limits.ts). The student's email rules from
+// Settings apply too, but the request beats them.
 
+import { getEmailRules } from "../../../lib/account-data";
+import { formatEmailRules } from "../../../lib/email-rules";
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
 import { withUsageLimit } from "../../../lib/usage-limits";
@@ -15,14 +18,14 @@ const MAX_DETAILS_LENGTH = 4000;
 export async function POST(request: Request) {
   const user = await getSignedInUser();
   if (!user) return signInRequired();
-  return withUsageLimit(user.id, "email-draft", () => reviseEmail(request));
+  return withUsageLimit(user.id, "email-draft", () => reviseEmail(request, user.id));
 }
 
 function text(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
-async function reviseEmail(request: Request): Promise<Response> {
+async function reviseEmail(request: Request, userId: string): Promise<Response> {
   const input: unknown = await request.json().catch(() => null);
   const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const change = text(fields.request, MAX_REQUEST_LENGTH);
@@ -35,6 +38,17 @@ async function reviseEmail(request: Request): Promise<Response> {
     return Response.json(
       { error: "Write what to change, and have an email to change." },
       { status: 400 },
+    );
+  }
+
+  let rules: string[];
+  try {
+    rules = await getEmailRules(userId);
+  } catch (error: unknown) {
+    console.error("Could not load the email rules.", error);
+    return Response.json(
+      { error: "Couldn't load your email rules. Please try again." },
+      { status: 500 },
     );
   }
 
@@ -54,15 +68,26 @@ ${aboutYou || "(not provided)"}
 About the professional:
 ${aboutProfessional || "(not provided)"}
 
-Rules:
+Always follow these rules:
+- Return the subject on the first line, like: Subject: ...
+- Then a blank line, then the email body.
+- Return only that format, without markdown or additional commentary.
+- Do not invent facts that aren't in the request, the email or the details above.
+
+How to revise:
 - Carry out the request fully, so the change is clearly noticeable. For example, "shorter" means cutting the email substantially (by about a third or more), not trimming a few words.
 - Keep the facts, names and sign-off unless the request says otherwise.
 - Change the subject line only if the request asks for it or the revised email no longer fits it.
-- Do not invent facts that aren't in the request, the email or the details above.
-- Keep it sounding like a student, not a salesperson.
-- Return the subject on the first line, like: Subject: ...
-- Then a blank line, then the email body.
-- Return only that format, without markdown or additional commentary.`;
+
+Default style:
+- Keep it sounding like a student, not a salesperson.${
+    rules.length
+      ? `
+
+The student's own rules for every email. Keep the email following them. Where one conflicts with the default style, follow the student's rule instead. The request above takes priority over these rules, and they never override the rules you always follow. Facts the student gives here count as provided:
+${formatEmailRules(rules)}`
+      : ""
+  }`;
 
   let revised: string;
   try {

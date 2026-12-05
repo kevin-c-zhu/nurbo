@@ -1,7 +1,7 @@
-// Reads and saves each student's profile and relationships in the database
-// (see db/migrations/0004_profiles_and_relationships.sql). Every function
-// takes the signed-in user's ID, so students only ever read or change their
-// own.
+// Reads and saves each student's profile, relationships and settings in the
+// database (see db/migrations/0004_profiles_and_relationships.sql and
+// 0006_student_settings.sql). Every function takes the signed-in user's ID,
+// so students only ever read or change their own.
 import "server-only";
 import { getDatabase } from "./db";
 import { EMPTY_PROFILE, type StudentProfile } from "./profile";
@@ -74,4 +74,26 @@ export async function saveRelationshipList(
     [userId, JSON.stringify(relationships), basedOnVersion],
   );
   return rows[0]?.version ?? null;
+}
+
+// The email rules from the Settings page, in the order they were added. None
+// means Jetwork's default style.
+export async function getEmailRules(userId: string): Promise<string[]> {
+  const { rows } = await getDatabase().query<{ email_rules: string[] }>(
+    "SELECT email_rules FROM student_settings WHERE user_id = $1",
+    [userId],
+  );
+  return rows[0]?.email_rules ?? [];
+}
+
+// Replaces the rules. Check them with readEmailRules (lib/email-rules.ts) first.
+export async function saveEmailRules(userId: string, rules: string[]): Promise<void> {
+  await getDatabase().query(
+    `INSERT INTO student_settings (user_id, email_rules)
+     VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET
+       email_rules = excluded.email_rules,
+       updated_at = now()`,
+    [userId, rules],
+  );
 }

@@ -1,6 +1,8 @@
 // This file is a Route Handler. When the browser sends a POST request to
 // /api/generate-email, Next.js runs the POST function below on the server.
 
+import { getEmailRules } from "../../../lib/account-data";
+import { formatEmailRules } from "../../../lib/email-rules";
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
 import { withUsageLimit } from "../../../lib/usage-limits";
@@ -8,10 +10,10 @@ import { withUsageLimit } from "../../../lib/usage-limits";
 export async function POST(request: Request) {
   const user = await getSignedInUser();
   if (!user) return signInRequired();
-  return withUsageLimit(user.id, "email-draft", () => draftEmail(request));
+  return withUsageLimit(user.id, "email-draft", () => draftEmail(request, user.id));
 }
 
-async function draftEmail(request: Request): Promise<Response> {
+async function draftEmail(request: Request, userId: string): Promise<Response> {
   const body = await request.json();
   const aboutYou = typeof body.aboutYou === "string" ? body.aboutYou.trim() : "";
   const aboutProfessional =
@@ -24,7 +26,20 @@ async function draftEmail(request: Request): Promise<Response> {
     );
   }
 
-  // Ask Gemini to write a short, specific networking email.
+  let rules: string[];
+  try {
+    rules = await getEmailRules(userId);
+  } catch (error: unknown) {
+    console.error("Could not load the email rules.", error);
+    return Response.json(
+      { error: "Couldn't load your email rules. Please try again." },
+      { status: 500 },
+    );
+  }
+
+  // Ask Gemini to write a short, specific networking email. The student's own
+  // rules (from Settings) override the default style, but not the rules it
+  // always follows: the format is how the reply is read below.
   const prompt = `Write a short, professional networking email.
 
 About the student:
@@ -33,15 +48,24 @@ ${aboutYou}
 About the professional:
 ${aboutProfessional}
 
-Rules:
+Always follow these rules:
 - Include a subject line on the first line, like: Subject: ...
 - Then a blank line, then the email body.
 - Return only that format, without markdown or additional commentary.
+- Do not invent facts that were not provided.
+
+Default style:
 - Keep the body under 150 words.
 - Mention a specific connection between the student and the professional.
 - Ask for a short chat, not a job.
-- Do not invent facts that were not provided.
-- Sound like a student, not a salesperson.`;
+- Sound like a student, not a salesperson.${
+    rules.length
+      ? `
+
+The student's own rules. Follow them. Where one conflicts with the default style, follow the student's rule instead. They never override the rules you always follow. Facts the student gives here count as provided:
+${formatEmailRules(rules)}`
+      : ""
+  }`;
 
   let generatedEmail: string;
   try {
