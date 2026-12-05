@@ -449,9 +449,10 @@ export default function EmailComposer() {
   // and splits in two: finding the professional on the left, the email on the
   // right. The people finder chat and the email body stretch to fill it and
   // scroll inside, so the page itself doesn't scroll. Narrower screens stack
-  // the steps in order and scroll as usual.
+  // the steps in order, in a column as wide as the Profile form, and scroll
+  // as usual.
   return (
-    <div className="card mt-8 grid grid-cols-1 xl:min-h-0 xl:flex-1 xl:grid-cols-2 xl:grid-rows-1">
+    <div className="card mt-8 grid max-w-2xl grid-cols-1 xl:min-h-0 xl:max-w-none xl:flex-1 xl:grid-cols-2 xl:grid-rows-1">
       <div className="flex min-h-0 flex-col">
         <section className="flex min-h-0 flex-col p-5 xl:flex-1">
           <div className="flex items-start gap-3">

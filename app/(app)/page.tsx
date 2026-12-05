@@ -6,7 +6,7 @@ import EmailComposer from "../email-composer";
 // squeezing the chat.
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col px-6 py-10 md:px-10 md:py-12 xl:h-dvh xl:min-h-[44rem] xl:max-w-6xl xl:pb-8">
+    <main className="page flex flex-col xl:h-dvh xl:min-h-[44rem] xl:pb-8">
       <header className="shrink-0">
         <h1 className="text-2xl font-semibold tracking-tight text-accent">Compose email</h1>
         <p className="mt-1.5 text-sm text-foreground/60">

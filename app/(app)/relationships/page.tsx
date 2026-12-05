@@ -336,7 +336,7 @@ export default function RelationshipsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-6 py-10 md:px-10 md:py-12">
+    <main className="page">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-accent">Relationships</h1>

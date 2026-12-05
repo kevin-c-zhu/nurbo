@@ -117,7 +117,7 @@ function ProfileForm({
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-10 md:px-10 md:py-12">
+    <main className="page">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-accent">Your profile</h1>
         <p className="mt-1.5 text-sm text-foreground/60">
@@ -125,7 +125,7 @@ function ProfileForm({
         </p>
       </header>
 
-      <div className="card mt-8">
+      <div className="card mt-8 max-w-2xl">
         <div className="space-y-5 p-5 sm:p-6">
           <label className="block">
             <span className="field-label">Name</span>

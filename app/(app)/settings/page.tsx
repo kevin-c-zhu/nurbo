@@ -10,7 +10,7 @@ import { useAccountData } from "../../account-data-provider";
 
 export default function SettingsPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-10 md:px-10 md:py-12">
+    <main className="page">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-accent">Settings</h1>
         <p className="mt-1.5 text-sm text-foreground/60">Adjust how Jetwork works for you.</p>
@@ -94,7 +94,7 @@ function EmailRules() {
   }
 
   return (
-    <section className="card mt-8 p-5 sm:p-6" aria-labelledby="email-rules-heading">
+    <section className="card mt-8 max-w-2xl p-5 sm:p-6" aria-labelledby="email-rules-heading">
       <h2 id="email-rules-heading" className="text-sm font-semibold">
         Email rules
       </h2>

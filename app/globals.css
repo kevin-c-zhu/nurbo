@@ -40,6 +40,13 @@ input:-webkit-autofill {
 }
 
 @layer components {
+  /* The frame every page with the sidebar sits in. Pages with a narrower
+     column, like forms, keep it at the left of the frame, so titles and
+     content start at the same spot on every page. */
+  .page {
+    @apply mx-auto w-full max-w-7xl px-6 py-10 md:px-10 md:py-12;
+  }
+
   .card {
     @apply rounded-xl border border-foreground/15 bg-foreground/[0.03];
   }
