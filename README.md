@@ -1,125 +1,217 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Nurbo
+
+Nurbo is a web app that streamlines networking for college students. A student describes who they want to meet in plain language; Nurbo finds matching professionals on the web, drafts a personalized cold email from the student's profile, sends it from the student's own Gmail, and adds the contact to a built-in relationship tracker. Every person, link and email address it shows is checked against the retrieved web results, so details the model invents never reach the screen.
+
+Live at [www.nurbo.app](https://www.nurbo.app).
+
+## Overview
+
+Cold outreach for internships and informational interviews usually spans several tools: searching for the right people, guessing their email addresses, writing an email for each one, and tracking replies in a spreadsheet. Nurbo puts that loop on one page, then keeps the history on a second:
+
+1. **Find** people with a chat, such as "Goldman Sachs TMT bankers who went to Vanderbilt."
+2. **Pick** one. Nurbo fills in what it found about them, looks up a work email if none is public, and drafts the email.
+3. **Revise** by request ("shorter", "mention my internship") or by hand, then **send** from Gmail.
+4. **Track** the person on the Relationships page, which fills in their row automatically after sending.
+
+## Key Features
+
+- **Grounded people search.** Gemini turns the conversation into up to three web search queries, [Tavily](https://tavily.com) runs them, and Gemini extracts up to five people as schema-constrained JSON. The server then drops anyone whose first and last name don't appear together in any result, and keeps a profile link or email only if it appears in the results.
+- **Faculty page reading.** For professors, Gemini's URL context tool reads their faculty page to pick up their title, research interests and public email. The server trusts Google's retrieval status rather than the model's own claim, so a page that failed to load can't produce details.
+- **Email lookup.** When no email is public, [Hunter](https://hunter.io) suggests the most likely work address. Nurbo fills it in only when Hunter verified it or is at least 80% confident; otherwise it shows the guess as a note. Professors are looked up by their university's root domain (`cs.princeton.edu` becomes `princeton.edu`).
+- **Drafting and revision.** Emails are drafted from the student's profile and what's known about the recipient. Students can revise by request with undo, and can set up to 10 standing rules in Settings (like "Sign off with 'Best,'") that override the default style but not the output format or the rule against inventing facts.
+- **Sending from the student's Gmail.** A separate OAuth flow (PKCE with S256) requests only the `gmail.send` scope. Tokens are encrypted with AES-256-GCM before they're stored and revoked on disconnect. Send stays locked after a successful send until the recipient, subject, body or sending account changes, so a double-click can't send the same email twice.
+- **Relationship tracker.** A spreadsheet-style list with in-place editing, six statuses (Target through Close), sort, search, and CSV import and export that accepts common spreadsheet headers and the date formats Excel re-saves. After a send, Gemini reads the free-text notes about the recipient into columns, and the row is merged with an existing one by email or by name without overwriting cells the student typed.
+- **Conflict-safe sync across tabs and devices.** Each Relationships save names the version it's based on. If another tab or device saved since, the server answers `409` with the latest list, and the client reapplies its pending edits on top and saves again, so neither side's changes are lost.
+- **Per-student usage limits.** Paid and quota-limited APIs are rate-limited per student over rolling windows. A Postgres advisory lock makes concurrent requests count one at a time, failed requests give their use back, and limited responses include `Retry-After`.
+- **Model fallback.** Gemini calls go through a list of four models. A `429` or `503` moves on to the next one, and if all are busy the list is retried once after 1.5 seconds.
+- **Resume import.** A PDF resume (up to 5 MB) is sent to Gemini, which fills in the Experience field of the student's profile.
+
+Nurbo never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the server refuses to read them. Each search result instead has a link that opens a LinkedIn people search in the student's own browser.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["Email, Relationships,<br/>Profile, Settings pages"]
+  end
+
+  UI -->|page requests| Proxy["proxy.ts<br/>session cookie check"]
+  Proxy --> Layout["(app) layout<br/>session lookup, loads account data"]
+  UI -->|fetch| API["Route Handlers<br/>app/api/*"]
+
+  Layout --> DB[("Neon Postgres")]
+  API --> Auth["Better Auth<br/>Google sign-in"]
+  Auth --> DB
+  API --> DB
+  API --> Gemini["Gemini API"]
+  API --> Tavily["Tavily<br/>search and extract"]
+  API --> Hunter["Hunter<br/>email finder"]
+  API --> Gmail["Gmail API"]
+```
+
+Nurbo is a single Next.js App Router application deployed on Vercel. The browser never calls a third-party API directly: every call to Gemini, Tavily, Hunter or Gmail goes through a Route Handler, which keeps API keys on the server and lets each route check the session and the student's usage limit first.
+
+**People search pipeline** ([`app/api/find-people/route.ts`](app/api/find-people/route.ts)):
+
+1. Gemini reads the last 12 chat turns and returns up to three search queries, or a clarifying question.
+2. Tavily runs the queries in parallel and reads up to two links the student pasted, such as a faculty directory. One failed search doesn't sink the others.
+3. Gemini picks up to five people from the combined results, best matches first, filling remaining spots with close partial matches.
+4. The server verifies each person against the results before returning them.
+
+**Design decisions:**
+
+- **Two-layer authentication.** [`proxy.ts`](proxy.ts) only checks that a session cookie exists, because looking up the session on every request (prefetches included) would be slow. The layout shared by signed-in pages validates the session against the database.
+- **Sign-in and Gmail are separate permissions.** Google sign-in ([`lib/auth.ts`](lib/auth.ts)) asks only for name, email and profile picture. Sending email is a second consent the student gives on the Email page, so using Nurbo doesn't require granting Gmail access.
+- **The Relationships list is stored as one JSONB document** per student with an integer version for optimistic concurrency. Each save replaces the list in one row update guarded by that version; the trade-off is that each save sends the whole list, capped just under Vercel's 4.5 MB request limit.
+- **Usage limits use rolling windows** (the last 24 hours or 30 days), so there is no time zone to choose. Each use is a row in the `api_usage` table.
+- **Database access uses Neon's pooled connection**, which suits serverless functions. Migrations use the direct connection, since schema changes shouldn't go through the pooler.
+
+## Tech Stack
+
+| Area | Technology |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Route Handlers, proxy), React 19, TypeScript |
+| Styling | Tailwind CSS 4 |
+| Database | Neon Postgres via `node-postgres`, plain SQL migrations with a small runner ([`scripts/migrate.mts`](scripts/migrate.mts)) |
+| Authentication | Better Auth with Google sign-in, sessions stored in Postgres |
+| AI | Gemini API over REST: planning searches, extracting people, reading faculty pages and resumes, drafting and revising |
+| External APIs | Tavily (web search and page extraction), Hunter (email finding), Gmail API (sending) |
+| Hosting | Vercel |
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
+
+- Node.js 22.18 or later and npm
+- A [Neon](https://neon.com) account
+- A [Google Cloud](https://console.cloud.google.com/) project, for sign-in and Gmail
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com/)
+- Optional: free [Tavily](https://tavily.com) and [Hunter](https://hunter.io) accounts
+
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Set up the database
+
+Sign in to Neon and pull the connection strings into `.env.local`. The Neon project's settings are in [`neon.ts`](neon.ts); which project and branch this folder uses is saved in `.neon`, which isn't committed.
+
+```bash
+npx neon@latest login
+npx neon@latest env pull
+npm run db:migrate
+```
+
+`env pull` adds `DATABASE_URL` (the pooled connection the app uses) and `DATABASE_URL_UNPOOLED` (the direct connection used for migrations). `db:migrate` applies the SQL files in [`db/migrations`](db/migrations) in order and records each in a `schema_migrations` table, so running it again applies only new files. To change the schema, add a new numbered file instead of editing an applied one.
+
+### 3. Create a Google OAuth client
+
+Sign-in and Gmail sending use the same OAuth client.
+
+1. In the Google Cloud console, enable the **Gmail API**.
+2. Configure the OAuth consent screen. For personal testing, choose **External**, leave the publishing status on **Testing**, and add your Google account as a test user.
+3. Create an OAuth client ID of type **Web application** with these authorized redirect URIs:
+   - `http://localhost:3000/api/auth/callback/google` (sign-in)
+   - `http://localhost:3000/api/google/callback` (connecting Gmail)
+
+### 4. Configure environment variables
+
+Add the rest to `.env.local`. Never commit this file.
+
+```dotenv
+# Sign-in (Better Auth)
+BETTER_AUTH_SECRET=your-base64-encoded-32-byte-secret
+BETTER_AUTH_URL=http://localhost:3000
+
+# Google OAuth client and Gmail
+GOOGLE_CLIENT_ID=your-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-oauth-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:3000/api/google/callback
+GMAIL_TOKEN_ENCRYPTION_KEY=your-base64-encoded-32-byte-key
+
+# AI and search
+GEMINI_API_KEY=your-gemini-api-key
+TAVILY_API_KEY=tvly-your-key
+HUNTER_API_KEY=your-hunter-api-key
+```
+
+Generate `BETTER_AUTH_SECRET` and `GMAIL_TOKEN_ENCRYPTION_KEY` with `openssl rand -base64 32`. The first signs session cookies, so changing it signs everyone out. The second encrypts stored Gmail tokens, so changing it means everyone has to reconnect Gmail.
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Yes | Added by `neon env pull` |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Yes | `BETTER_AUTH_URL` is the site's address, with no trailing slash |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Yes | `GOOGLE_REDIRECT_URI` must match a redirect URI on the OAuth client exactly |
+| `GMAIL_TOKEN_ENCRYPTION_KEY` | Yes | Base64-encoded 32-byte key |
+| `GEMINI_API_KEY` | Yes | Used for search, drafting, revision and resume import |
+| `TAVILY_API_KEY` | No | Without it, Tavily's keyless mode is used, which is free but rate-limited. The free plan includes 1,000 credits a month with no credit card. |
+| `HUNTER_API_KEY` | No | Without it, email lookup is unavailable and students enter emails by hand. The free plan includes 50 credits a month, charged only when an email is found. |
+
+### 5. Run the app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) and sign in with the Google account you added as a test user.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Deploying
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Set the same variables in Vercel's environment settings, with `BETTER_AUTH_URL` and `GOOGLE_REDIRECT_URI` pointing to the production address, and add the production versions of both redirect URIs to the OAuth client. Environment variable changes apply to new deployments only, so redeploy after changing them.
 
-## Database (Neon Postgres)
+## Usage
 
-Server-side data is stored in a [Neon](https://neon.com) Postgres database. Today that's signed-in users and their sessions, and each user's connected Gmail tokens (see below). The Neon project's settings are in `neon.ts`; which project and branch this folder uses is saved in `.neon`, which isn't committed.
+1. **Profile.** Fill in your school, year, interests and experience, or upload a resume PDF to fill in Experience. Every draft uses these details.
+2. **Find someone.** On the Email page, describe who you want to reach. Follow-ups like "find more" don't repeat people already suggested.
+3. **Pick a result.** Nurbo fills in **About the professional**, looks up an email if none is public, and drafts the email.
+4. **Revise and send.** Type a change such as "make it shorter" in the box beside Send, or edit directly. Connect Gmail once, then send.
+5. **Track.** The person appears on the Relationships page with their company, position, school, contact and today's date. Update the status as the relationship develops, or export the list as CSV.
 
-1. Sign in to Neon and pull the connection strings into `.env.local`:
+**Usage limits** per student, defined in [`lib/usage-limits.ts`](lib/usage-limits.ts):
 
-   ```bash
-   npx neon@latest login
-   npx neon@latest env pull
-   ```
+| Feature | Limit |
+| --- | --- |
+| People searches | 25 per 30 days |
+| Email lookups (Hunter) | 3 per 30 days |
+| Email drafts and revisions (shared) | 60 per 24 hours |
+| Faculty page reads | 30 per 24 hours |
+| Resume uploads | 5 per 24 hours |
+| Relationship detail reads | 50 per 24 hours |
 
-   This adds `DATABASE_URL`, the pooled connection the app uses, and `DATABASE_URL_UNPOOLED`, the direct connection used for schema changes.
-2. Create or update the tables:
+## Testing
 
-   ```bash
-   npm run db:migrate
-   ```
+There is no automated test suite yet. These checks type-check, lint and build the app:
 
-   This applies the SQL files in `db/migrations` in order and records each in a `schema_migrations` table, so running it again only applies new files. To change the schema, add a new numbered file instead of editing an applied one.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-## Signing in with Google
+## Repository Structure
 
-Every page except `/sign-in` requires signing in with Google. Sign-in uses [Better Auth](https://www.better-auth.com) (`lib/auth.ts`), which keeps users and sessions in the Neon database, so run `npm run db:migrate` first. It asks Google only for the student's name, email address and profile picture; sending from Gmail is a separate permission (see below).
+```text
+app/
+  (app)/              Signed-in pages sharing the sidebar: Email, Relationships, Profile, Settings
+  (legal)/            Privacy Policy and Terms of Service, open without signing in
+  api/                Route Handlers for search, drafting, Gmail OAuth and sending, and account data
+  sign-in/            Google sign-in page
+  people-finder.tsx   The people search chat
+  email-composer.tsx  Drafting, revision and sending
+  account-data-provider.tsx  Syncs profile, relationships and rules with the server
+components/           Sidebar, icons and the message bar
+db/migrations/        Numbered SQL migrations
+lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships
+scripts/migrate.mts   Migration runner
+proxy.ts              Redirects visitors without a session to /sign-in
+```
 
-1. Use the same Google OAuth client as Gmail sending (set up below). Under its **Authorized redirect URIs**, add `http://localhost:3000/api/auth/callback/google`.
-2. Add these to `.env.local`:
+## Limitations
 
-   ```dotenv
-   BETTER_AUTH_SECRET=your-base64-encoded-32-byte-secret
-   BETTER_AUTH_URL=http://localhost:3000
-   ```
-
-   Generate the secret with `openssl rand -base64 32`. It signs session cookies, so keep it private; changing it signs everyone out. When deploying, set `BETTER_AUTH_URL` to the site's address and add `https://your-domain/api/auth/callback/google` as another redirect URI.
-
-`proxy.ts` sends visitors without a session cookie to `/sign-in`, and the layout shared by the app's pages (`app/(app)/layout.tsx`) checks the session against the database.
-
-## Sending email with Gmail
-
-The email composer can connect to a Google account and send the reviewed subject and body from its Gmail mailbox. It requests the `gmail.send` permission and basic OpenID email identity; Gmail message content is sent through the Gmail API.
-
-### Local setup
-
-Each signed-in user connects their own Gmail. The app stores their Google access and refresh tokens encrypted in the `mailbox_connections` table of the Neon database, under their user ID (set up the database and sign-in first; see above); the encryption key stays in `.env.local`. The stored tokens can only be read with that key, so keep it private and back it up if you need to preserve the connection.
-
-1. In the [Google Cloud console](https://console.cloud.google.com/), create or select a project and enable the **Gmail API**.
-2. Configure the OAuth consent screen. For personal testing, choose **External**, set the publishing status to **Testing**, and add your Google account as a test user.
-3. Create an OAuth client ID with application type **Web application**. Add `http://localhost:3000/api/google/callback` as an authorized redirect URI.
-4. Add the client ID, client secret, and encryption key to `.env.local` in the project root:
-
-   ```dotenv
-   GOOGLE_CLIENT_ID=your-oauth-client-id
-   GOOGLE_CLIENT_SECRET=your-oauth-client-secret
-   GOOGLE_REDIRECT_URI=http://localhost:3000/api/google/callback
-   GMAIL_TOKEN_ENCRYPTION_KEY=your-base64-encoded-32-byte-key
-   ```
-
-   Generate the encryption key with `openssl rand -base64 32`. Do not commit `.env.local`, the client secret, or the encryption key.
-5. Run `npm run dev`, sign in, open the email composer, and choose **Connect Gmail account**. After Google consent, fill in the recipient and review the subject and body before selecting **Send Email**.
-
-Google does not charge a Gmail API fee per message. Google may show an unverified-app warning while the consent screen is in testing; only accounts added as test users can connect. Google requires OAuth app verification before broad public access to sensitive or restricted scopes. For external apps left in testing, refresh tokens may expire after seven days, so you may need to reconnect during development. If your Google account is managed by your school, its Workspace administrator may also block third-party OAuth apps; a personal Gmail account can be used for local testing.
-
-### Account and deployment boundary
-
-Each Gmail connection belongs to the user who made it. The Google connect, status, disconnect, and send endpoints look up the signed-in user from their session, refuse requests from anyone who isn't signed in, and only ever read or change that user's own connection. Deleting a user deletes their connection. Sending from Gmail is a sensitive Google permission: while the Google consent screen is in Testing, only its test users can connect Gmail, and once it's published, students see Google's "unverified app" warning until Google verifies the app.
-
-## Finding people to contact
-
-The **Find a professional** chat on the Email page finds real people who match a description such as "Goldman Sachs TMT bankers who went to Vanderbilt." Each message shows up to 5 people, filling in with close partial matches when needed. Picking someone fills in **About the professional** and drafts the email; everything stays editable before sending.
-
-How it works: Gemini turns the conversation into a few web searches, [Tavily](https://tavily.com) runs them, and Gemini picks out the people named in the results. The server then drops anyone whose name doesn't actually appear in a result, and keeps profile links and emails only if they appear in the results too. Links you paste into the chat, such as a department's faculty directory, are read as well.
-
-- **Search setup (free).** Create a free Tavily account and add the key to `.env.local`:
-
-  ```dotenv
-  TAVILY_API_KEY=tvly-your-key
-  ```
-
-  The free plan includes 1,000 credits a month with no credit card; each chat message uses about 2–3. Without a key, the app falls back to Tavily's keyless mode, which is free but rate-limited and meant for light use.
-- **Professors' faculty pages.** When you pick a professor who has a faculty page link, Gemini's URL context tool reads that one page to add their title, research interests, and public email. If the page can't be read or isn't about that person, the draft uses the search results instead.
-- **LinkedIn.** Nurbo never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the app refuses to read them. Each result has a **Find on LinkedIn** link that opens a LinkedIn people search in your own browser.
-- **Finding emails with Hunter.** When you pick someone whose email isn't on their faculty page or another public page, the app asks [Hunter](https://hunter.io) for their most likely work email. Create a free Hunter account and add its API key to `.env.local`:
-
-  ```dotenv
-  HUNTER_API_KEY=your-hunter-api-key
-  ```
-
-  The free plan includes 50 credits a month, and Hunter only charges when it finds an email. The email is filled in only when Hunter verified it or is at least 80% confident; otherwise its best guess is shown under the email field so you can decide. Professors are looked up by their university's email domain and everyone else by company name. Hunter receives the person's name and organization; Nurbo discards the extra details Hunter returns, such as LinkedIn URLs and phone numbers.
-- **Verify before sending.** Search results and found emails can be wrong or out of date. Gemini's free tier may use prompts to improve Google's products; a billed Gemini project doesn't.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Results can be wrong or out of date.** Search results reflect what's on the web, and found emails are predictions. Students should verify both before sending.
+- **Gmail access requires Google verification for public use.** `gmail.send` is a sensitive scope. While the consent screen is in Testing, only listed test users can connect Gmail, and their refresh tokens may expire after seven days. After the app is published, students see Google's "unverified app" warning until Google verifies it. School-managed Google Workspace accounts may also block third-party OAuth apps.
+- **Free-tier quotas cap usage.** Tavily, Hunter and Gemini allowances are shared by every student, which is why per-student limits exist. On Gemini's free tier, Google may use prompts to improve its products; a billed Gemini project doesn't.
+- **No automated tests.** Correctness currently relies on type-checking, linting and manual testing.
