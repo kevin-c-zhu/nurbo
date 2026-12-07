@@ -1,6 +1,6 @@
 "use client";
 
-// How the student wants Jetwork to work for them. Details about who they are
+// How the student wants Nurbo to work for them. Details about who they are
 // belong on the Profile page instead, so it has room to grow.
 import { useState, type FormEvent } from "react";
 import { PlusIcon, TrashIcon } from "../../../components/icons";
@@ -13,7 +13,7 @@ export default function SettingsPage() {
     <main className="page">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-accent">Settings</h1>
-        <p className="mt-1.5 text-sm text-foreground/60">Adjust how Jetwork works for you.</p>
+        <p className="mt-1.5 text-sm text-foreground/60">Adjust how Nurbo works for you.</p>
       </header>
 
       <EmailRules />
@@ -37,7 +37,7 @@ function withoutRule(rules: string[], rule: string, index: number): string[] {
   return at === -1 ? rules : rules.toSpliced(at, 1);
 }
 
-// Rules Jetwork adds to its own when drafting and revising emails (see
+// Rules Nurbo adds to its own when drafting and revising emails (see
 // lib/email-rules.ts). Adding or deleting one shows right away and saves in
 // the background; if the save fails, the change is undone on screen and an
 // error shows. Deleting shows an Undo bar instead of asking first, like
@@ -98,7 +98,7 @@ function EmailRules() {
       <h2 id="email-rules-heading" className="text-sm font-semibold">
         Email rules
       </h2>
-      <p className="field-hint">Your own rules for every email Jetwork writes or revises.</p>
+      <p className="field-hint">Your own rules for every email Nurbo writes or revises.</p>
 
       {emailRules.length > 0 ? (
         <ol className="mt-5 divide-y divide-foreground/10 rounded-lg border border-foreground/15">
@@ -122,7 +122,7 @@ function EmailRules() {
         </ol>
       ) : (
         <p className="mt-5 rounded-lg border border-dashed border-foreground/15 px-4 py-6 text-center text-sm text-foreground/50">
-          No rules yet, so Jetwork uses its default style.
+          No rules yet, so Nurbo uses its default style.
         </p>
       )}
 

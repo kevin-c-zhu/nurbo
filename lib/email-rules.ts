@@ -1,9 +1,9 @@
-// The student's own rules for the emails Jetwork writes, from the Settings
+// The student's own rules for the emails Nurbo writes, from the Settings
 // page, like "Sign off with 'Best,'". They're saved to the student's account
 // (see lib/account-data.ts) and added to the prompts for drafting and revising
 // (app/api/generate-email and app/api/revise-email). There they override
-// Jetwork's default style, but never its rules for the reply's format or
-// against inventing facts. With no rules, the prompts are Jetwork's own.
+// Nurbo's default style, but never its rules for the reply's format or
+// against inventing facts. With no rules, the prompts are Nurbo's own.
 
 export const MAX_EMAIL_RULES = 10;
 export const MAX_EMAIL_RULE_LENGTH = 200;

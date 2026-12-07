@@ -74,7 +74,7 @@ async function readFacultyPage(request: Request): Promise<Response> {
   }
 
   if (isBlockedSourceUrl(url)) {
-    return Response.json({ error: "Jetwork doesn't read LinkedIn pages." }, { status: 400 });
+    return Response.json({ error: "Nurbo doesn't read LinkedIn pages." }, { status: 400 });
   }
 
   try {

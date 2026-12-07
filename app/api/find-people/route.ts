@@ -81,7 +81,7 @@ function studentProfile(aboutYou: string): string {
 }
 
 function planInstructions(aboutYou: string, hasLinks: boolean): string {
-  return `You plan web searches for Jetwork.ai, an app that helps a college student find real people to contact for networking conversations.
+  return `You plan web searches for Nurbo, an app that helps a college student find real people to contact for networking conversations.
 
 Read the conversation and write up to ${MAX_QUERIES} web search queries likely to surface pages that name specific people matching what the student wants: company team pages, bios, press releases, news articles, conference speaker pages, alumni spotlights, and university faculty pages.
 
@@ -97,7 +97,7 @@ ${studentProfile(aboutYou)}`;
 }
 
 function peopleInstructions(aboutYou: string, excludeNames: string[]): string {
-  return `You find people for Jetwork.ai, an app that helps a college student find real people to contact for networking conversations. The student's latest message ends with numbered web results. Pick out the specific people in those results who best match what the student asked for.
+  return `You find people for Nurbo, an app that helps a college student find real people to contact for networking conversations. The student's latest message ends with numbered web results. Pick out the specific people in those results who best match what the student asked for.
 
 Rules:
 - Only include people whose full first and last name appear in the results. Never add anyone from memory.
@@ -334,7 +334,7 @@ async function findPeople(request: Request): Promise<Response> {
   const aboutYou = typeof body.aboutYou === "string" ? body.aboutYou.trim().slice(0, 4000) : "";
   const excludeNames = readExcludeNames(body.excludeNames);
   const { links, skippedLinkedIn } = findLinks(turns[turns.length - 1].text);
-  const notes = skippedLinkedIn ? ["I skipped the LinkedIn link, since Jetwork doesn't read LinkedIn."] : [];
+  const notes = skippedLinkedIn ? ["I skipped the LinkedIn link, since Nurbo doesn't read LinkedIn."] : [];
 
   try {
     // 1. Turn the conversation into web searches, or ask a clarifying question.

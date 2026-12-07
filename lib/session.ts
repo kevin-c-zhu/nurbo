@@ -36,7 +36,7 @@ export function signInRequired(): Response {
 // like "https://example.com" or "//example.com", goes to the Email page.
 export function safeNextPath(value: unknown): string {
   if (typeof value !== "string" || !value.startsWith("/")) return "/";
-  const base = "https://jetwork.invalid";
+  const base = "https://nurbo.invalid";
   try {
     const url = new URL(value, base);
     if (url.origin !== base || url.pathname.startsWith("/sign-in")) return "/";

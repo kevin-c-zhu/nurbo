@@ -206,7 +206,7 @@ export default function RelationshipsPage() {
   function exportCsv() {
     if (visibleRows.length === 0) return;
     downloadFile(
-      `jetwork-relationships-${todayStamp()}.csv`,
+      `nurbo-relationships-${todayStamp()}.csv`,
       relationshipsToCsv(visibleRows),
       "text/csv;charset=utf-8",
     );

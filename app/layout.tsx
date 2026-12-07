@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Jetwork.ai",
-  description: "Network, Jet Speed",
+  title: "Nurbo",
+  description: "Network, Turbo Speed",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

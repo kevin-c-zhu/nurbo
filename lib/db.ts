@@ -6,7 +6,7 @@ import { Pool } from "pg";
 
 // Kept on globalThis so hot reloading in development reuses one pool instead
 // of opening a new one on every edit.
-const globalForDatabase = globalThis as typeof globalThis & { jetworkPool?: Pool };
+const globalForDatabase = globalThis as typeof globalThis & { nurboPool?: Pool };
 
 // Neon's URLs ask for sslmode=require. node-postgres treats that as
 // verify-full (it checks the server's certificate) but warns that its next
@@ -17,7 +17,7 @@ function withVerifiedSsl(url: string): string {
 }
 
 export function getDatabase(): Pool {
-  if (globalForDatabase.jetworkPool) return globalForDatabase.jetworkPool;
+  if (globalForDatabase.nurboPool) return globalForDatabase.nurboPool;
 
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -33,6 +33,6 @@ export function getDatabase(): Pool {
   // connections before it's suspended. Elsewhere it does nothing.
   attachDatabasePool(pool);
 
-  globalForDatabase.jetworkPool = pool;
+  globalForDatabase.nurboPool = pool;
   return pool;
 }

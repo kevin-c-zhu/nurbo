@@ -99,7 +99,7 @@ async function lookUpEmail(request: Request): Promise<Response> {
     );
   }
 
-  // Hunter also returns details like LinkedIn URLs and phone numbers. Jetwork
+  // Hunter also returns details like LinkedIn URLs and phone numbers. Nurbo
   // only uses the email and how confident Hunter is in it.
   const result = isRecord(data) && isRecord(data.data) ? data.data : {};
   const email = clean(result.email, 320);

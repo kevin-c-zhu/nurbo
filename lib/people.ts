@@ -53,7 +53,7 @@ export type EmailLookup = {
   message: string;
 };
 
-// Jetwork never reads LinkedIn pages or uses them as sources.
+// Nurbo never reads LinkedIn pages or uses them as sources.
 const BLOCKED_SOURCE_DOMAINS = ["linkedin.com", "lnkd.in"];
 
 export function isBlockedSourceUrl(value: string): boolean {

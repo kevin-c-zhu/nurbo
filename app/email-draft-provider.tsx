@@ -56,7 +56,7 @@ type EmailDraft = {
 
 // Bump the version if the saved shape changes, so a copy saved by an older
 // version of the app is ignored rather than misread.
-const STORAGE_KEY = "jetwork-email-draft-v1";
+const STORAGE_KEY = "nurbo-email-draft-v1";
 const MAX_AGE_MS = 30 * 60 * 1000;
 
 type SavedDraft = {

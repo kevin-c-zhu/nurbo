@@ -46,11 +46,11 @@ export async function GET(request: Request) {
   });
   response.headers.append(
     "Set-Cookie",
-    `jetwork-google-state=${state}; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age=600`,
+    `nurbo-google-state=${state}; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age=600`,
   );
   response.headers.append(
     "Set-Cookie",
-    `jetwork-google-verifier=${verifier}; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age=600`,
+    `nurbo-google-verifier=${verifier}; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age=600`,
   );
 
   return response;

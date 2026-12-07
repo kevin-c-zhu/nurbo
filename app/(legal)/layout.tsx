@@ -30,7 +30,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-background">
             <SendIcon className="size-4" />
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">Jetwork.ai</span>
+          <span className="text-[15px] font-semibold tracking-tight">Nurbo</span>
         </Link>
       </div>
 

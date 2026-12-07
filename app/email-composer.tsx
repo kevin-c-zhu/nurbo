@@ -340,7 +340,7 @@ export default function EmailComposer() {
         },
       });
     } catch {
-      showError("Couldn't reach Jetwork. Check your connection and try again.");
+      showError("Couldn't reach Nurbo. Check your connection and try again.");
     } finally {
       setIsRevising(false);
     }

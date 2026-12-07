@@ -35,8 +35,8 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
           <SendIcon className="size-4" />
         </span>
         <span className="leading-tight">
-          <span className="block text-[15px] font-semibold tracking-tight">Jetwork.ai</span>
-          <span className="hidden text-xs text-foreground/55 md:block">Network, Jet Speed</span>
+          <span className="block text-[15px] font-semibold tracking-tight">Nurbo</span>
+          <span className="hidden text-xs text-foreground/55 md:block">Network, Turbo Speed</span>
         </span>
       </Link>
 

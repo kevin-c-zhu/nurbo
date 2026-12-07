@@ -302,7 +302,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
   );
 }
 
-// Opens a LinkedIn people search in the student's own browser. Jetwork itself
+// Opens a LinkedIn people search in the student's own browser. Nurbo itself
 // never contacts LinkedIn.
 function linkedInSearchUrl(person: Person): string {
   const company = person.organization.split(",")[0].trim();

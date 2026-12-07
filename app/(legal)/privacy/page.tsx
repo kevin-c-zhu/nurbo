@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CONTACT_EMAIL, LAST_UPDATED } from "../details";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · Jetwork.ai",
+  title: "Privacy Policy · Nurbo",
 };
 
 // Keep this in step with what the code does: what's stored (lib/account-data.ts,
@@ -18,9 +18,9 @@ export default function PrivacyPage() {
       <p className="text-foreground/55">Last updated {LAST_UPDATED}</p>
 
       <p>
-        Jetwork.ai (&ldquo;Jetwork,&rdquo; &ldquo;we&rdquo;) helps college students find
+        Nurbo (&ldquo;we&rdquo;) helps college students find
         professionals to network with, write emails to them, and keep track of those connections.
-        This policy explains what information Jetwork collects, how it&apos;s used, and the choices
+        This policy explains what information Nurbo collects, how it&apos;s used, and the choices
         you have. If you have questions, email {email}.
       </p>
 
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>From your Google account when you sign in:</strong> your name, email address and
-          profile picture. The sign-in tokens Google gives Jetwork are stored encrypted.
+          profile picture. The sign-in tokens Google gives Nurbo are stored encrypted.
         </li>
         <li>
           <strong>What you enter:</strong> your profile (name, school, majors and minors,
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           composer.
         </li>
         <li>
-          <strong>Resumes you upload:</strong> read once to fill in your Experience field. Jetwork
+          <strong>Resumes you upload:</strong> read once to fill in your Experience field. Nurbo
           doesn&apos;t keep the file.
         </li>
         <li>
@@ -46,30 +46,30 @@ export default function PrivacyPage() {
           about them in Relationships.
         </li>
         <li>
-          <strong>Gmail, if you connect it:</strong> Jetwork asks only for permission to send email
+          <strong>Gmail, if you connect it:</strong> Nurbo asks only for permission to send email
           from your Gmail. It can&apos;t read your inbox. The access tokens are stored encrypted.
-          Jetwork doesn&apos;t keep the emails you send; the recipient, their details and the date
+          Nurbo doesn&apos;t keep the emails you send; the recipient, their details and the date
           are added to your Relationships list.
         </li>
         <li>
           <strong>Technical information:</strong> your IP address and browser type are saved with
-          your sign-in session, and Jetwork records when you use features that have usage limits.
+          your sign-in session, and Nurbo records when you use features that have usage limits.
           Our hosting provider keeps standard server logs.
         </li>
       </ul>
       <p>
-        Jetwork uses cookies only to keep you signed in and to complete Google sign-in securely.
+        Nurbo uses cookies only to keep you signed in and to complete Google sign-in securely.
         It doesn&apos;t use advertising or analytics cookies.
       </p>
 
       <h2>How we use it</h2>
       <ul>
         <li>
-          To run Jetwork&apos;s features: saving your profile, email rules and Relationships,
+          To run Nurbo&apos;s features: saving your profile, email rules and Relationships,
           finding people,
           drafting emails, looking up email addresses, and sending the emails you choose to send.
         </li>
-        <li>To keep Jetwork secure and to apply usage limits.</li>
+        <li>To keep Nurbo secure and to apply usage limits.</li>
       </ul>
       <p>We don&apos;t sell your information or use it for advertising.</p>
 
@@ -95,7 +95,7 @@ export default function PrivacyPage() {
           <strong>Gmail</strong> receives the emails you send.
         </li>
         <li>
-          <strong>Neon</strong> stores Jetwork&apos;s database, and <strong>Vercel</strong> hosts
+          <strong>Neon</strong> stores Nurbo&apos;s database, and <strong>Vercel</strong> hosts
           the site, both in the United States.
         </li>
       </ul>
@@ -106,7 +106,7 @@ export default function PrivacyPage() {
 
       <h2>Google user data</h2>
       <p>
-        Jetwork&apos;s use and transfer to any other app of information received from Google APIs
+        Nurbo&apos;s use and transfer to any other app of information received from Google APIs
         will adhere to the{" "}
         <a href="https://developers.google.com/terms/api-services-user-data-policy">
           Google API Services User Data Policy
@@ -119,7 +119,7 @@ export default function PrivacyPage() {
           account. Gmail access is used only to send the emails you write and choose to send.
         </li>
         <li>
-          Jetwork doesn&apos;t read your Gmail, doesn&apos;t use Google user data for advertising,
+          Nurbo doesn&apos;t read your Gmail, doesn&apos;t use Google user data for advertising,
           doesn&apos;t sell it, and doesn&apos;t use it to train AI models.
         </li>
         <li>
@@ -146,7 +146,7 @@ export default function PrivacyPage() {
           Export your Relationships as a CSV file from the Relationships page.
         </li>
         <li>
-          Disconnect Gmail on the Email page. You can also remove Jetwork&apos;s access in your{" "}
+          Disconnect Gmail on the Email page. You can also remove Nurbo&apos;s access in your{" "}
           <a href="https://myaccount.google.com/connections">Google Account</a>.
         </li>
         <li>
@@ -157,22 +157,22 @@ export default function PrivacyPage() {
 
       <h2>Security</h2>
       <p>
-        Jetwork uses encrypted connections, stores Google tokens encrypted, and lets each account
+        Nurbo uses encrypted connections, stores Google tokens encrypted, and lets each account
         see only its own information. No system is perfectly secure, so we can&apos;t guarantee
         your information will never be accessed without permission.
       </p>
 
       <h2>Children</h2>
       <p>
-        Jetwork is made for college students and isn&apos;t meant for children under 13. If you
-        believe a child under 13 has used Jetwork, email {email} and we&apos;ll delete their
+        Nurbo is made for college students and isn&apos;t meant for children under 13. If you
+        believe a child under 13 has used Nurbo, email {email} and we&apos;ll delete their
         information.
       </p>
 
       <h2>Changes</h2>
       <p>
         If this policy changes, we&apos;ll update the date at the top. For significant changes,
-        we&apos;ll also let you know in Jetwork or by email. See also our{" "}
+        we&apos;ll also let you know in Nurbo or by email. See also our{" "}
         <Link href="/terms">Terms of Service</Link>.
       </p>
 

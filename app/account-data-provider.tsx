@@ -34,7 +34,7 @@ type AccountData = {
   // Changes the list on screen right away and saves it shortly after. The
   // change gets the latest list, so write it like a setState updater.
   updateRelationships: (change: Change) => void;
-  // The rules from the Settings page for every email Jetwork writes.
+  // The rules from the Settings page for every email Nurbo writes.
   emailRules: string[];
   // Changes the rules on screen right away and saves them to the account.
   // The change gets the latest rules, so write it like a setState updater; it
@@ -50,7 +50,8 @@ const AccountDataContext = createContext<AccountData | null>(null);
 const REFRESH_GAP_MS = 5000;
 
 // Where the profile and relationships were saved in the browser before they
-// were saved to accounts.
+// were saved to accounts. The keys keep the app's old name, Jetwork, because
+// that's where those old copies are; renaming them would lose the copies.
 const BROWSER_PROFILE_KEY = "jetwork.student-profile";
 const BROWSER_RELATIONSHIPS_KEY = "jetwork.relationships";
 
@@ -67,7 +68,7 @@ async function putProfile(profile: StudentProfile): Promise<void> {
       body: JSON.stringify(profile),
     });
   } catch {
-    throw new Error("Couldn't reach Jetwork to save your profile. Check your connection and try again.");
+    throw new Error("Couldn't reach Nurbo to save your profile. Check your connection and try again.");
   }
 
   if (!response.ok) {
@@ -86,7 +87,7 @@ async function putEmailRules(rules: string[]): Promise<string[]> {
       body: JSON.stringify({ rules }),
     });
   } catch {
-    throw new Error("Couldn't reach Jetwork to save your rules. Check your connection and try again.");
+    throw new Error("Couldn't reach Nurbo to save your rules. Check your connection and try again.");
   }
 
   const data: unknown = await response.json().catch(() => null);
@@ -148,7 +149,7 @@ export function AccountDataProvider({
       onChange: setRelationships,
       onRetrying: () =>
         showError(
-          "Couldn't save your latest changes to Relationships. Jetwork will keep trying, so keep this tab open.",
+          "Couldn't save your latest changes to Relationships. Nurbo will keep trying, so keep this tab open.",
         ),
       onRecovered: () => showMessage("Your changes to Relationships are saved."),
       onRefused: showError,

@@ -21,7 +21,7 @@ function redirectHome(request: Request, result: "connected" | "error"): Response
     status: 303,
     headers: { Location: url.toString() },
   });
-  for (const name of ["jetwork-google-state", "jetwork-google-verifier"]) {
+  for (const name of ["nurbo-google-state", "nurbo-google-verifier"]) {
     response.headers.append(
       "Set-Cookie",
       `${name}=; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age=0`,
@@ -34,18 +34,18 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const codeVerifier = readCookie(request, "jetwork-google-verifier");
+  const codeVerifier = readCookie(request, "nurbo-google-verifier");
 
   if (
     !code ||
     !state ||
-    state !== readCookie(request, "jetwork-google-state") ||
+    state !== readCookie(request, "nurbo-google-state") ||
     !codeVerifier
   ) {
     return redirectHome(request, "error");
   }
 
-  // The Gmail account is connected to the Jetwork.ai account signed in in
+  // The Gmail account is connected to the Nurbo account signed in in
   // this browser. The state cookie check above makes sure this browser is
   // the one that clicked Connect.
   const user = await getSignedInUser();

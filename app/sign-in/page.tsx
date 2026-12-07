@@ -7,7 +7,7 @@ import { signInWithGoogle } from "../auth-actions";
 import GoogleSignInButton from "./google-sign-in-button";
 
 export const metadata: Metadata = {
-  title: "Sign in · Jetwork.ai",
+  title: "Sign in · Nurbo",
 };
 
 const features = [
@@ -45,8 +45,8 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
             <SendIcon className="size-[18px]" />
           </span>
           <span className="leading-tight">
-            <span className="block text-base font-semibold tracking-tight">Jetwork.ai</span>
-            <span className="block text-xs text-foreground/55">Network, Jet Speed</span>
+            <span className="block text-base font-semibold tracking-tight">Nurbo</span>
+            <span className="block text-xs text-foreground/55">Network, Turbo Speed</span>
           </span>
         </div>
 
@@ -81,12 +81,12 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           </form>
           <p className="field-hint mt-3 text-center text-xs">
             Google shares only your name, email address and profile picture. You&apos;ll be asked
-            separately before Jetwork.ai can send email from your Gmail.
+            separately before Nurbo can send email from your Gmail.
           </p>
         </div>
 
         <p className="mt-5 text-center text-xs text-foreground/55">
-          By continuing, you agree to Jetwork.ai&apos;s{" "}
+          By continuing, you agree to Nurbo&apos;s{" "}
           <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
             Terms of Service
           </Link>{" "}

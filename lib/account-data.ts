@@ -77,7 +77,7 @@ export async function saveRelationshipList(
 }
 
 // The email rules from the Settings page, in the order they were added. None
-// means Jetwork's default style.
+// means Nurbo's default style.
 export async function getEmailRules(userId: string): Promise<string[]> {
   const { rows } = await getDatabase().query<{ email_rules: string[] }>(
     "SELECT email_rules FROM student_settings WHERE user_id = $1",
