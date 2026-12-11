@@ -21,6 +21,7 @@ import {
   type Person,
   type PersonSource,
 } from "../../../lib/people";
+import { SearchLog } from "../../../lib/search-log";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
 import { withUsageLimit } from "../../../lib/usage-limits";
 import { TavilyError, readPages, searchWeb, type WebResult } from "../../../lib/tavily";
@@ -338,7 +339,13 @@ function guessKey(candidate: number, requirement: number): string {
 
 // Keeps the claims whose cited result names the person and contains the quoted
 // words. Whether the quote really shows the requirement is for checkEvidence.
-function quotedClaims(value: unknown, results: WebResult[], name: string, requirementCount: number): Claim[] {
+function quotedClaims(
+  value: unknown,
+  results: WebResult[],
+  name: string,
+  requirements: string[],
+  log: SearchLog,
+): Claim[] {
   if (!Array.isArray(value)) return [];
 
   const claims: Claim[] = [];
@@ -346,18 +353,36 @@ function quotedClaims(value: unknown, results: WebResult[], name: string, requir
     if (!isRecord(match)) continue;
 
     const { requirement, sourceId, quote } = match;
-    if (typeof requirement !== "number" || !Number.isInteger(requirement)) continue;
-    if (requirement < 1 || requirement > requirementCount) continue;
+    const label = typeof requirement === "number" ? requirements[requirement - 1] : undefined;
+    const described = `${label ?? `requirement ${String(requirement)}`} from [${String(sourceId)}] "${String(quote)}"`;
+    if (typeof requirement !== "number" || !Number.isInteger(requirement) || !label) {
+      log.line(`    ✗ ${described}: no such requirement`);
+      continue;
+    }
 
     const result = typeof sourceId === "number" && Number.isInteger(sourceId) ? results[sourceId - 1] : undefined;
     const words = typeof quote === "string" ? comparable(quote) : "";
-    // Three letters at least, so an empty quote can't match everything.
-    if (!result || words.length < 3 || !mentionsPerson(result, name)) continue;
-
-    // Whole words only, so "Indian" doesn't match "Indiana".
-    if (` ${comparable(`${result.title}\n${result.content}`)} `.includes(` ${words} `)) {
-      claims.push({ requirement: requirement - 1, result, quote: cleanText(quote, 200) });
+    if (!result) {
+      log.line(`    ✗ ${described}: no such result`);
+      continue;
     }
+    // Three letters at least, so an empty quote can't match everything.
+    if (words.length < 3) {
+      log.line(`    ✗ ${described}: quote too short`);
+      continue;
+    }
+    if (!mentionsPerson(result, name)) {
+      log.line(`    ✗ ${described}: that result doesn't name them`);
+      continue;
+    }
+    // Whole words only, so "Indian" doesn't match "Indiana".
+    if (!` ${comparable(`${result.title}\n${result.content}`)} `.includes(` ${words} `)) {
+      log.line(`    ✗ ${described}: phrase isn't in that result`);
+      continue;
+    }
+
+    log.line(`    ✓ ${described}: phrase found`);
+    claims.push({ requirement: requirement - 1, result, quote: cleanText(quote, 200) });
   }
 
   return claims;
@@ -407,6 +432,7 @@ Name guesses: each guess names a person and a gender or heritage requirement. De
 async function checkEvidence(
   candidates: Candidate[],
   requirements: Requirement[],
+  log: SearchLog,
 ): Promise<{ confirmed: Set<Claim>; guessed: Set<string> }> {
   const confirmed = new Set<Claim>();
   const guessed = new Set<string>();
@@ -417,7 +443,10 @@ async function checkEvidence(
       requirement.guessable ? [{ candidate, requirement: index, name: person.name }] : [],
     ),
   );
-  if (claims.length + guesses.length === 0) return { confirmed, guessed };
+  if (claims.length + guesses.length === 0) {
+    log.line("Nothing to check.");
+    return { confirmed, guessed };
+  }
 
   const claimText = claims.map(({ name, claim }, index) =>
     [
@@ -447,19 +476,41 @@ async function checkEvidence(
   );
 
   // A claim or guess without an answer stays unconfirmed.
+  const answeredClaims = new Set<number>();
   const verdicts = isRecord(answer) && Array.isArray(answer.verdicts) ? answer.verdicts : [];
   for (const verdict of verdicts) {
-    if (!isRecord(verdict) || verdict.confirmed !== true || typeof verdict.claim !== "number") continue;
+    if (!isRecord(verdict) || typeof verdict.claim !== "number") continue;
     const item = claims[verdict.claim - 1];
-    if (item) confirmed.add(item.claim);
-  }
+    if (!item) continue;
 
+    answeredClaims.add(verdict.claim - 1);
+    if (verdict.confirmed === true) confirmed.add(item.claim);
+    log.line(
+      `  ${verdict.confirmed === true ? "✓" : "✗"} ${item.name} · ${requirements[item.claim.requirement].label}: "${item.claim.quote}" (${cleanText(verdict.reason, 300)})`,
+    );
+  }
+  claims.forEach((item, index) => {
+    if (!answeredClaims.has(index)) {
+      log.line(`  ? ${item.name} · ${requirements[item.claim.requirement].label}: no verdict, so not confirmed`);
+    }
+  });
+
+  const answeredGuesses = new Set<number>();
   const answers = isRecord(answer) && Array.isArray(answer.guesses) ? answer.guesses : [];
   for (const item of answers) {
-    if (!isRecord(item) || item.likely !== true || typeof item.guess !== "number") continue;
+    if (!isRecord(item) || typeof item.guess !== "number") continue;
     const guess = guesses[item.guess - 1];
-    if (guess) guessed.add(guessKey(guess.candidate, guess.requirement));
+    if (!guess) continue;
+
+    answeredGuesses.add(item.guess - 1);
+    if (item.likely === true) guessed.add(guessKey(guess.candidate, guess.requirement));
+    log.line(`  ${item.likely === true ? "✓" : "✗"} ${guess.name} · ${requirements[guess.requirement].label}: name guess`);
   }
+  guesses.forEach((guess, index) => {
+    if (!answeredGuesses.has(index)) {
+      log.line(`  ? ${guess.name} · ${requirements[guess.requirement].label}: no name guess answer, so not met`);
+    }
+  });
 
   return { confirmed, guessed };
 }
@@ -505,6 +556,7 @@ function readCandidates(
   results: WebResult[],
   excludeNames: string[],
   requirements: string[],
+  log: SearchLog,
 ): Candidate[] {
   const candidates: Candidate[] = [];
   if (!Array.isArray(value)) return candidates;
@@ -526,7 +578,14 @@ function readCandidates(
     const name = cleanText(item.name, 120);
     const parts = nameParts(name);
     const key = parts.join(" ");
-    if (parts.length < 2 || skipped.has(key)) continue;
+    if (parts.length < 2) {
+      log.line(`• ${name || "(no name)"}: dropped, no full first and last name`);
+      continue;
+    }
+    if (skipped.has(key)) {
+      log.line(`• ${name}: dropped, already suggested or listed twice`);
+      continue;
+    }
 
     // Use the cited results that really mention this person. If the model cited
     // the wrong ones, fall back to any result that does. If none do, drop them.
@@ -540,7 +599,16 @@ function readCandidates(
       .filter((result): result is WebResult => Boolean(result) && mentionsPerson(result!, name));
     const mentioning = results.filter((result) => mentionsPerson(result, name));
     const sources = cited.length > 0 ? cited : mentioning;
-    if (sources.length === 0) continue;
+    if (sources.length === 0) {
+      log.line(`• ${name}: dropped, no result names them`);
+      continue;
+    }
+
+    const title = statedDetail(item.title, mentioning, 200);
+    log.line(`• ${name}: ${[cleanText(item.title, 200), cleanText(item.organization, 200)].filter(Boolean).join(" @ ")}`);
+    if (cleanText(item.title, 200) && !title) {
+      log.line("    title dropped: no result naming them states it");
+    }
 
     // Accept the model's profile link only if it really appears in the results.
     // Otherwise, use a result titled with the person's name (their own page).
@@ -564,11 +632,11 @@ function readCandidates(
 
     skipped.add(key);
     candidates.push({
-      claims: quotedClaims(matches, results, name, requirements.length),
+      claims: quotedClaims(matches, results, name, requirements, log),
       person: {
         id: randomUUID(),
         name,
-        title: statedDetail(item.title, mentioning, 200),
+        title,
         organization: cleanText(item.organization, 200),
         kind: item.kind === "professor" ? "professor" : "professional",
         location: cleanText(item.location, 120),
@@ -594,6 +662,7 @@ function splitMatches(
   confirmed: Set<Claim>,
   guessed: Set<string>,
   requirements: Requirement[],
+  log: SearchLog,
 ): { people: Person[]; partialMatches: Person[] } {
   const full: { person: Person; guesses: number }[] = [];
   const partialMatches: Person[] = [];
@@ -614,9 +683,17 @@ function splitMatches(
       }
     });
 
+    const met = requirements.length - missing.length;
+    const outcome = missing.length === 0 ? "exact match" : met >= minimum ? "partial match" : "dropped";
+    log.line(
+      `  ${person.name}: ${outcome}, meets ${met} of ${requirements.length}` +
+        (guesses > 0 ? ` (${guesses} by name guess)` : "") +
+        (missing.length > 0 ? `; not confirmed: ${missing.join(", ")}` : ""),
+    );
+
     if (missing.length === 0) {
       full.push({ person: { ...person, evidence, missing }, guesses });
-    } else if (requirements.length - missing.length >= minimum) {
+    } else if (met >= minimum) {
       partialMatches.push({ ...person, evidence, missing });
     }
   });
@@ -626,6 +703,12 @@ function splitMatches(
   // order for ties.
   full.sort((a, b) => a.guesses - b.guesses);
   partialMatches.sort((a, b) => a.missing.length - b.missing.length);
+  for (const { person } of full.slice(MAX_PEOPLE)) {
+    log.line(`  ${person.name}: cut, over the limit of ${MAX_PEOPLE} exact matches`);
+  }
+  for (const person of partialMatches.slice(MAX_PARTIAL_MATCHES)) {
+    log.line(`  ${person.name}: cut, over the limit of ${MAX_PARTIAL_MATCHES} partial matches`);
+  }
   return {
     people: full.slice(0, MAX_PEOPLE).map(({ person }) => person),
     partialMatches: partialMatches.slice(0, MAX_PARTIAL_MATCHES),
@@ -686,25 +769,39 @@ function readExcludeNames(value: unknown): string[] {
 }
 
 // Runs searches (and reads shared links) in parallel. One failed search
-// shouldn't sink the others, so failures are skipped, and the first error is
-// kept in case every search fails.
-async function runSearches(queries: string[], links: string[]): Promise<{ batches: WebResult[][]; error: unknown }> {
+// shouldn't sink the others, so failures are logged and skipped, and the first
+// error is kept in case every search fails.
+async function runSearches(
+  queries: string[],
+  links: string[],
+  log: SearchLog,
+): Promise<{ batches: WebResult[][]; error: unknown }> {
   const settled = await Promise.allSettled([
     ...(links.length > 0 ? [readPages(links)] : []),
     ...queries.map((query) => searchWeb(query, RESULTS_PER_QUERY)),
   ]);
 
+  const names = [...(links.length > 0 ? ["Shared links"] : []), ...queries.map((query) => `"${query}"`)];
   const batches: WebResult[][] = [];
   let error: unknown;
-  for (const item of settled) {
+  settled.forEach((item, index) => {
     if (item.status === "fulfilled") {
       batches.push(item.value);
+      log.line(`${names[index]}: ${item.value.length} pages`);
     } else {
       error ??= item.reason;
+      log.line(`${names[index]}: failed (${item.reason instanceof Error ? item.reason.message : "unknown error"})`);
     }
-  }
+  });
 
   return { batches, error };
+}
+
+function logResults(results: WebResult[], offset: number, log: SearchLog) {
+  log.line(`${results.length} new pages after removing repeats and blocked sites:`);
+  results.forEach((result, index) => {
+    log.line(`  [${offset + index + 1}] ${hostname(result.url)} · ${cleanText(result.title, 90) || "(untitled)"}`);
+  });
 }
 
 // Asks Gemini to pick out the people named in some results, then keeps those
@@ -715,8 +812,12 @@ async function findCandidates(
   excludeNames: string[],
   requirements: Requirement[],
   results: WebResult[],
+  log: SearchLog,
 ): Promise<{ candidates: Candidate[]; suggestion: string }> {
-  if (results.length === 0) return { candidates: [], suggestion: "" };
+  if (results.length === 0) {
+    log.line("No pages to read.");
+    return { candidates: [], suggestion: "" };
+  }
 
   const numberedResults = results
     .map((result, index) => `[${index + 1}] ${result.title || "(untitled)"}\nURL: ${result.url}\n${result.content}`)
@@ -736,8 +837,10 @@ async function findCandidates(
 
   const listed = isRecord(found) && Array.isArray(found.people) ? found.people : [];
   const suggestion = isRecord(found) ? cleanText(found.suggestion, 300) : "";
+  log.line(`Gemini listed ${listed.length} people.${suggestion ? ` Suggestion: ${suggestion}` : ""}`);
+
   const labels = requirements.map((requirement) => requirement.label);
-  return { candidates: readCandidates(listed, results, excludeNames, labels), suggestion };
+  return { candidates: readCandidates(listed, results, excludeNames, labels, log), suggestion };
 }
 
 export async function POST(request: Request) {
@@ -757,6 +860,12 @@ async function findPeople(request: Request): Promise<Response> {
   const excludeNames = readExcludeNames(body.excludeNames);
   const { links, skippedLinkedIn } = findLinks(turns[turns.length - 1].text);
   const notes = skippedLinkedIn ? ["I skipped the LinkedIn link, since Nurbo doesn't read LinkedIn."] : [];
+  const log = new SearchLog(
+    `"${cleanText(turns[turns.length - 1].text, 200)}"` + (turns.length > 1 ? ` (turn ${turns.length} of the chat)` : ""),
+  );
+  log.line(`Profile: ${aboutYou.replace(/\s*\n\s*/g, " | ") || "(empty)"}`);
+  if (excludeNames.length > 0) log.line(`Already suggested: ${excludeNames.join("; ")}`);
+
   try {
     // 1. Turn the conversation into web searches, or ask a clarifying question.
     const plan = parseJson(
@@ -777,6 +886,18 @@ async function findPeople(request: Request): Promise<Response> {
     const requirements = readRequirements(plan);
     const labels = requirements.map((requirement) => requirement.label);
 
+    log.step("Plan");
+    log.line(
+      `Requirements: ${
+        requirements
+          .map(({ label, guessable }) => (guessable ? `${label} [name guess allowed]` : label))
+          .join(" · ") || "(none)"
+      }`,
+    );
+    for (const query of queries) log.line(`Query: ${query}`);
+    if (links.length > 0) log.line(`Links to read: ${links.join(", ")}`);
+    if (question) log.line(`Clarifying question: ${question}`);
+
     if (links.length === 0 && (question || queries.length === 0)) {
       const result: FindPeopleResult = {
         reply: [...notes, question || "Who would you like to find? Mention a company, field, role, or school."].join(" "),
@@ -790,10 +911,12 @@ async function findPeople(request: Request): Promise<Response> {
     }
 
     // 2. Run the searches (and read any shared links) in parallel.
-    const searched = await runSearches(queries, links);
+    log.step("Search");
+    const searched = await runSearches(queries, links, log);
     if (searched.batches.length === 0) throw searched.error;
 
     const results = mergeResults(searched.batches);
+    logResults(results, 0, log);
     if (links.length > 0 && !links.some((link) => results.some((result) => sameUrl(result.url, link)))) {
       notes.push("I couldn't read the link you shared.");
     }
@@ -811,13 +934,18 @@ async function findPeople(request: Request): Promise<Response> {
     }
 
     // 3. Ask Gemini to pick out the people named in the results.
-    const { candidates, suggestion } = await findCandidates(turns, aboutYou, excludeNames, requirements, results);
+    log.step("People step");
+    const { candidates, suggestion } = await findCandidates(turns, aboutYou, excludeNames, requirements, results, log);
 
     // 4. Have Gemini fact-check each quoted claim and judge name guesses, and
     // split the people into full and partial matches.
-    const { confirmed, guessed } = await checkEvidence(candidates, requirements);
-    const { people, partialMatches } = splitMatches(candidates, confirmed, guessed, requirements);
+    log.step("Fact-check and name guesses");
+    const { confirmed, guessed } = await checkEvidence(candidates, requirements, log);
+
+    log.step("Result");
+    const { people, partialMatches } = splitMatches(candidates, confirmed, guessed, requirements, log);
     const reply = replyFor(people.length, partialMatches.length, requirements.length, suggestion);
+    log.line(`Reply: ${[...notes, reply].join(" ")}`);
 
     const result: FindPeopleResult = {
       reply: [...notes, reply].join(" "),
@@ -829,6 +957,8 @@ async function findPeople(request: Request): Promise<Response> {
     };
     return Response.json(result);
   } catch (error: unknown) {
+    log.line("");
+    log.line(`Failed: ${error instanceof Error ? error.message : String(error)}`);
     if (error instanceof GeminiError || error instanceof TavilyError) {
       return Response.json(
         { error: error.message },
@@ -836,5 +966,7 @@ async function findPeople(request: Request): Promise<Response> {
       );
     }
     return Response.json({ error: "Could not search for people. Please try again." }, { status: 500 });
+  } finally {
+    log.print();
   }
 }
