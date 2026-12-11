@@ -8,6 +8,14 @@ export type PersonSource = {
   url: string;
 };
 
+// A requirement from the student's request that a source confirms for a
+// person, with the phrase that shows it.
+export type Evidence = {
+  requirement: string;
+  quote: string;
+  source: PersonSource;
+};
+
 export type Person = {
   id: string;
   name: string;
@@ -20,6 +28,10 @@ export type Person = {
   profileUrl: string | null;
   email: string | null;
   sources: PersonSource[];
+  // The requirements the sources confirm for this person, and the ones they
+  // don't. missing is empty for full matches.
+  evidence: Evidence[];
+  missing: string[];
 };
 
 export type FacultyDetails = {
@@ -40,7 +52,12 @@ export type ChatTurn = {
 
 export type FindPeopleResult = {
   reply: string;
+  // The separate requirements Nurbo read from the request.
+  requirements: string[];
+  // People the results confirm match every part of the request.
   people: Person[];
+  // People who match only some parts, which the student can choose to see.
+  partialMatches: Person[];
   sources: PersonSource[];
   queries: string[];
 };
@@ -81,6 +98,15 @@ function isPersonSource(value: unknown): value is PersonSource {
   return isRecord(value) && typeof value.title === "string" && typeof value.url === "string";
 }
 
+function isEvidence(value: unknown): value is Evidence {
+  return (
+    isRecord(value) &&
+    typeof value.requirement === "string" &&
+    typeof value.quote === "string" &&
+    isPersonSource(value.source)
+  );
+}
+
 function isPerson(value: unknown): value is Person {
   return (
     isRecord(value) &&
@@ -95,7 +121,11 @@ function isPerson(value: unknown): value is Person {
     isNullableString(value.profileUrl) &&
     isNullableString(value.email) &&
     Array.isArray(value.sources) &&
-    value.sources.every(isPersonSource)
+    value.sources.every(isPersonSource) &&
+    Array.isArray(value.evidence) &&
+    value.evidence.every(isEvidence) &&
+    Array.isArray(value.missing) &&
+    value.missing.every((part) => typeof part === "string")
   );
 }
 
@@ -103,8 +133,12 @@ export function isFindPeopleResult(value: unknown): value is FindPeopleResult {
   return (
     isRecord(value) &&
     typeof value.reply === "string" &&
+    Array.isArray(value.requirements) &&
+    value.requirements.every((requirement) => typeof requirement === "string") &&
     Array.isArray(value.people) &&
     value.people.every(isPerson) &&
+    Array.isArray(value.partialMatches) &&
+    value.partialMatches.every(isPerson) &&
     Array.isArray(value.sources) &&
     value.sources.every(isPersonSource) &&
     Array.isArray(value.queries) &&

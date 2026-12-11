@@ -2,7 +2,8 @@
 
 // The people finder is a chat: the student describes who they want to reach,
 // /api/find-people searches the web, and each result can be picked to fill in
-// the professional's details and draft an email.
+// the professional's details and draft an email. People who match only part of
+// the request stay hidden until the student asks to see them.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   isFacultyDetails,
@@ -28,7 +29,10 @@ export type Message =
   | {
       role: "assistant";
       text: string;
+      requirements: string[];
       people: Person[];
+      partialMatches: Person[];
+      showPartialMatches: boolean;
     };
 
 const EXAMPLE_PROMPTS = [
@@ -42,6 +46,9 @@ const FIND_MORE_PROMPT =
 
 const MAX_TURNS = 12;
 
+// Joins parts of a request as "A, B and C".
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
 type PeopleFinderProps = {
   aboutYou: string;
   isDrafting: boolean;
@@ -52,17 +59,44 @@ function readError(data: unknown, fallback: string): string {
   return isRecord(data) && typeof data.error === "string" ? data.error : fallback;
 }
 
-// Assistant turns are sent back with the names already suggested, so Gemini can
-// handle follow-ups like "find more" without repeating anyone.
-function toChatTurn(message: Message): ChatTurn {
-  if (message.role === "user" || message.people.length === 0) {
-    return { role: message.role, text: message.text };
-  }
+// The people a reply has shown the student. Partial matches they never opened
+// don't count, so a later search can suggest them again.
+function shownPeople(message: Message): Person[] {
+  if (message.role === "user") return [];
+  return message.showPartialMatches ? [...message.people, ...message.partialMatches] : message.people;
+}
 
-  const suggested = message.people
+// Groups partial matches by the parts of the request their sources don't
+// confirm, largest group first.
+function missingGroups(people: Person[]): { label: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const person of people) {
+    const label = listFormat.format(person.missing);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+// Assistant turns are sent back with the requirements searched for and the
+// names already suggested, so Gemini can handle follow-ups like "find more"
+// without changing the request or repeating anyone.
+function toChatTurn(message: Message): ChatTurn {
+  if (message.role === "user") return { role: "user", text: message.text };
+
+  const people = shownPeople(message);
+  const suggested = people
     .map((person) => `${person.name} (${[person.title, person.organization].filter(Boolean).join(", ")})`)
     .join("; ");
-  return { role: "assistant", text: `${message.text}\n\nPeople suggested: ${suggested}` };
+  const text = [
+    message.text,
+    message.requirements.length > 0 ? `Requirements: ${message.requirements.join("; ")}` : "",
+    people.length > 0 ? `People suggested: ${suggested}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return { role: "assistant", text };
 }
 
 export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleFinderProps) {
@@ -79,18 +113,20 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
   const lastMessageRef = useRef<HTMLLIElement>(null);
 
   // Keep the newest activity in view: the top of a new reply (so its first
-  // result shows), or the bottom of the log while waiting.
+  // result shows), or the bottom of the log while waiting. Only when a message
+  // is added or removed, so showing partial matches doesn't scroll away.
+  const messageCount = messages.length;
+  const lastRole = messages.at(-1)?.role;
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
 
-    const last = messages.at(-1);
     const top =
-      last?.role === "assistant" && lastMessageRef.current
+      lastRole === "assistant" && lastMessageRef.current
         ? lastMessageRef.current.offsetTop - 8
         : log.scrollHeight;
     log.scrollTo({ top, behavior: "smooth" });
-  }, [messages, isSearching]);
+  }, [messageCount, lastRole, isSearching]);
 
   async function search(text: string) {
     const query = text.trim();
@@ -110,9 +146,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
         body: JSON.stringify({
           aboutYou,
           messages: nextMessages.slice(-MAX_TURNS).map(toChatTurn),
-          excludeNames: messages.flatMap((message) =>
-            message.role === "assistant" ? message.people.map((person) => person.name) : [],
-          ),
+          excludeNames: messages.flatMap((message) => shownPeople(message).map((person) => person.name)),
         }),
       });
       const data: unknown = await response.json();
@@ -134,7 +168,10 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
         {
           role: "assistant",
           text: data.reply,
+          requirements: data.requirements,
           people: data.people,
+          partialMatches: data.partialMatches,
+          showPartialMatches: false,
         },
       ]);
     } catch {
@@ -144,6 +181,16 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     } finally {
       setIsSearching(false);
     }
+  }
+
+  function togglePartialMatches(index: number) {
+    setMessages((current) =>
+      current.map((message, i) =>
+        i === index && message.role === "assistant"
+          ? { ...message, showPartialMatches: !message.showPartialMatches }
+          : message,
+      ),
+    );
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -196,9 +243,28 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
     await onSelect(person, faculty);
   }
 
+  // Partial matches get a checklist of the request's requirements; exact
+  // matches meet them all, so they don't need one.
+  function renderCard(person: Person, requirements: string[] | null = null) {
+    return (
+      <PersonCard
+        key={person.id}
+        person={person}
+        requirements={requirements}
+        isSelected={selectedId === person.id}
+        isReading={readingId === person.id}
+        isDrafting={isDrafting && selectedId === person.id}
+        isDisabled={Boolean(readingId) || isDrafting}
+        onSelect={() => void selectPerson(person)}
+      />
+    );
+  }
+
   const lastMessage = messages.at(-1);
   const canFindMore =
-    !isSearching && lastMessage?.role === "assistant" && lastMessage.people.length > 0;
+    !isSearching &&
+    lastMessage?.role === "assistant" &&
+    lastMessage.people.length + lastMessage.partialMatches.length > 0;
 
   return (
     // On wide screens the chat fills the space the Email page's box gives it
@@ -234,23 +300,34 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
               </li>
             ) : (
               <li key={index} ref={index === messages.length - 1 ? lastMessageRef : null}>
+                {message.requirements.length > 0 ? (
+                  <p className="mb-1.5 px-1 text-xs text-foreground/60">
+                    Searching for:{" "}
+                    <span className="text-foreground/80">{message.requirements.join(" · ")}</span>
+                  </p>
+                ) : null}
                 <p className="max-w-[95%] rounded-2xl rounded-bl-md border border-foreground/10 bg-foreground/[0.04] px-3.5 py-2.5 text-sm whitespace-pre-wrap">
                   {message.text}
                 </p>
 
                 {message.people.length > 0 ? (
                   <ul className="mt-3 space-y-2">
-                    {message.people.map((person) => (
-                      <PersonCard
-                        key={person.id}
-                        person={person}
-                        isSelected={selectedId === person.id}
-                        isReading={readingId === person.id}
-                        isDrafting={isDrafting && selectedId === person.id}
-                        isDisabled={Boolean(readingId) || isDrafting}
-                        onSelect={() => void selectPerson(person)}
-                      />
-                    ))}
+                    {message.people.map((person) => renderCard(person))}
+                  </ul>
+                ) : null}
+
+                {message.partialMatches.length > 0 ? (
+                  <PartialMatchesOffer
+                    people={message.partialMatches}
+                    hasExactMatches={message.people.length > 0}
+                    isShown={message.showPartialMatches}
+                    onToggle={() => togglePartialMatches(index)}
+                  />
+                ) : null}
+
+                {message.showPartialMatches && message.partialMatches.length > 0 ? (
+                  <ul className="mt-2 space-y-2">
+                    {message.partialMatches.map((person) => renderCard(person, message.requirements))}
                   </ul>
                 ) : null}
               </li>
@@ -302,6 +379,45 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
   );
 }
 
+type PartialMatchesOfferProps = {
+  people: Person[];
+  hasExactMatches: boolean;
+  isShown: boolean;
+  onToggle: () => void;
+};
+
+// Says how many partial matches there are and which parts of the request their
+// sources don't confirm, with a button to show or hide them. When nobody matches
+// everything, it says so first, since that's where the eye lands.
+function PartialMatchesOffer({ people, hasExactMatches, isShown, onToggle }: PartialMatchesOfferProps) {
+  const count = people.length === 1 ? "1 partial match" : `${people.length} partial matches`;
+
+  return (
+    <div className="mt-3 rounded-lg border border-dashed border-foreground/20 px-3.5 py-3 text-sm">
+      {hasExactMatches ? null : <p className="mb-1 font-semibold">No exact matches</p>}
+      <p>
+        {isShown ? `${count}.` : `Want to see ${count}?`}{" "}
+        {people.length === 1 ? "The sources don't confirm:" : "Their sources don't confirm:"}
+      </p>
+      <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-foreground/70">
+        {missingGroups(people).map((group) => (
+          <li key={group.label}>
+            {group.label} · {group.count === 1 ? "1 person" : `${group.count} people`}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isShown}
+        className="btn btn-secondary mt-3 px-3 py-1.5 text-xs"
+      >
+        {isShown ? "Hide partial matches" : "Show partial matches"}
+      </button>
+    </div>
+  );
+}
+
 // Opens a LinkedIn people search in the student's own browser. Nurbo itself
 // never contacts LinkedIn.
 function linkedInSearchUrl(person: Person): string {
@@ -312,6 +428,9 @@ function linkedInSearchUrl(person: Person): string {
 
 type PersonCardProps = {
   person: Person;
+  // Shown as a checklist when given: every requirement, checked if this person
+  // meets it.
+  requirements: string[] | null;
   isSelected: boolean;
   isReading: boolean;
   isDrafting: boolean;
@@ -321,6 +440,7 @@ type PersonCardProps = {
 
 function PersonCard({
   person,
+  requirements,
   isSelected,
   isReading,
   isDrafting,
@@ -360,6 +480,52 @@ function PersonCard({
             </span>
           ) : null}
         </div>
+      ) : null}
+
+      {requirements && requirements.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-xs">
+          {requirements.map((requirement) => {
+            const isMet = !person.missing.includes(requirement);
+            const evidence = person.evidence.find((item) => item.requirement === requirement);
+            return (
+              <li
+                key={requirement}
+                className={`flex items-start gap-1.5 ${isMet ? "text-foreground/70" : "text-foreground/50"}`}
+              >
+                {isMet ? (
+                  <span
+                    aria-hidden="true"
+                    className="mt-px flex size-3.5 shrink-0 items-center justify-center rounded-full bg-accent text-background"
+                  >
+                    <CheckIcon className="size-2.5" />
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="mt-px size-3.5 shrink-0 rounded-full border border-current"
+                  />
+                )}
+                <span>
+                  <span className="sr-only">{isMet ? "Matches: " : "Not confirmed: "}</span>
+                  <span className={`font-medium ${isMet ? "text-foreground/90" : ""}`}>{requirement}</span>
+                  {evidence ? (
+                    <>
+                      : “{evidence.quote}”{" "}
+                      <a
+                        href={evidence.source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent hover:underline"
+                      >
+                        {evidence.source.title}
+                      </a>
+                    </>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
 
       {person.summary ? <p className="mt-2 text-sm text-foreground/80">{person.summary}</p> : null}
