@@ -30,6 +30,8 @@ export type Message =
       role: "assistant";
       text: string;
       requirements: string[];
+      // The web searches this reply ran, so a follow-up can try different ones.
+      queries: string[];
       people: Person[];
       partialMatches: Person[];
       showPartialMatches: boolean;
@@ -79,9 +81,10 @@ function missingGroups(people: Person[]): { label: string; count: number }[] {
     .sort((a, b) => b.count - a.count);
 }
 
-// Assistant turns are sent back with the requirements searched for and the
-// names already suggested, so Gemini can handle follow-ups like "find more"
-// without changing the request or repeating anyone.
+// Assistant turns are sent back with the requirements searched for, the queries
+// already run, and the names already suggested, so Gemini can handle follow-ups
+// like "find more" without changing the request, rerunning the same searches,
+// or repeating anyone.
 function toChatTurn(message: Message): ChatTurn {
   if (message.role === "user") return { role: "user", text: message.text };
 
@@ -92,6 +95,7 @@ function toChatTurn(message: Message): ChatTurn {
   const text = [
     message.text,
     message.requirements.length > 0 ? `Requirements: ${message.requirements.join("; ")}` : "",
+    message.queries.length > 0 ? `Searched for: ${message.queries.join("; ")}` : "",
     people.length > 0 ? `People suggested: ${suggested}` : "",
   ]
     .filter(Boolean)
@@ -169,6 +173,7 @@ export default function PeopleFinder({ aboutYou, isDrafting, onSelect }: PeopleF
           role: "assistant",
           text: data.reply,
           requirements: data.requirements,
+          queries: data.queries,
           people: data.people,
           partialMatches: data.partialMatches,
           showPartialMatches: false,

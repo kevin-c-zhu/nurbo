@@ -1,13 +1,14 @@
 // This file is a Route Handler. The people finder chat sends the conversation to
 // /api/find-people. Gemini turns it into web searches, Tavily runs them, and
-// Gemini picks out the real people named in the results. Every person is then
-// checked against the results before the student sees them. Each requirement
-// Gemini says a result confirms must be backed by a quote from that result, and
-// a separate Gemini call checks that the quote really says so. Gender and
-// heritage are rarely stated, so that call also judges whether a person's name
-// makes them very likely. Only people who meet every requirement count as
-// matches; the rest are sent as partial matches, which the student can choose
-// to see.
+// Gemini picks out the real people named in the results. The first two searches
+// run together, and the last runs only if they find too few people, which saves
+// a search credit on easy requests. Every person is then checked against the
+// results before the student sees them. Each requirement Gemini says a result
+// confirms must be backed by a quote from that result, and a separate Gemini
+// call checks that the quote really says so. Gender and heritage are rarely
+// stated, so that call also judges whether a person's name makes them very
+// likely. Only people who meet every requirement count as matches; the rest are
+// sent as partial matches, which the student can choose to see.
 
 import { randomUUID } from "node:crypto";
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
@@ -29,6 +30,9 @@ import { TavilyError, readPages, searchWeb, type WebResult } from "../../../lib/
 const MAX_TURNS = 12;
 const MAX_TURN_LENGTH = 4000;
 const MAX_QUERIES = 3;
+// Queries run in the first round. The rest run only if those find fewer than
+// MAX_PEOPLE people.
+const FIRST_QUERIES = 2;
 const MAX_LINKS = 2;
 const RESULTS_PER_QUERY = 10;
 const MAX_RESULTS = 30;
@@ -176,7 +180,8 @@ Queries:
 - Aim for pages that name individuals and state their role and background together: personal websites, résumés and portfolios, alumni spotlights, and team bios, such as "<school> alumni <role> personal website", "<school> alumni spotlight <role>", "<company> <role> speaker", or "<company> <role> podcast interview". Avoid queries that mostly return job postings, career guides, rankings, department or program pages, company overviews, or group home pages that don't name members.
 - Make each query different (vary the role, team name, or phrasing). Write plain-language queries without operators like site:.
 - Don't target LinkedIn.
-- If the student asks for more people, write new queries that could surface different people than before.
+- Put the queries most likely to find people first: the first ${FIRST_QUERIES} always run, and the rest run only if those find too few people.
+- Earlier replies list the queries already searched, after "Searched for:". When the student asks for more people, don't repeat or lightly reword those. Try a different angle, such as other companies, graduation years, or kinds of pages.
 ${hasLinks ? "- The student shared a link, which will be read automatically, so you don't need to search for it.\n" : ""}
 If the request is too vague to search (no company, industry, field, role, or school)${hasLinks ? " and the shared link isn't enough on its own" : ""}, set needsClarification to true and ask one short question in "question". Otherwise set needsClarification to false and leave "question" empty.
 
@@ -910,16 +915,49 @@ async function findPeople(request: Request): Promise<Response> {
       return Response.json(result);
     }
 
-    // 2. Run the searches (and read any shared links) in parallel.
-    log.step("Search");
-    const searched = await runSearches(queries, links, log);
-    if (searched.batches.length === 0) throw searched.error;
-
-    const results = mergeResults(searched.batches);
+    // 2. Run the first searches (and read any shared links), then ask Gemini to
+    // pick out the people named in the results.
+    const ranQueries = queries.slice(0, FIRST_QUERIES);
+    log.step(`Search: first ${ranQueries.length} of ${queries.length} queries`);
+    const first = await runSearches(ranQueries, links, log);
+    let results = mergeResults(first.batches);
     logResults(results, 0, log);
     if (links.length > 0 && !links.some((link) => results.some((result) => sameUrl(result.url, link)))) {
       notes.push("I couldn't read the link you shared.");
     }
+
+    log.step("People step");
+    let { candidates, suggestion } = await findCandidates(turns, aboutYou, excludeNames, requirements, results, log);
+
+    // 3. Run the remaining searches only if the first ones found too few people.
+    const remaining = queries.slice(FIRST_QUERIES);
+    const rest = remaining.length === 1 ? "the last query" : `the last ${remaining.length} queries`;
+    let succeeded = first.batches.length;
+    if (remaining.length > 0 && candidates.length < MAX_PEOPLE) {
+      log.step(`Search: ${candidates.length} people found, so running ${rest}`);
+      ranQueries.push(...remaining);
+      const later = await runSearches(remaining, [], log);
+      succeeded += later.batches.length;
+
+      const seen = new Set(results.map((result) => result.url));
+      const added = mergeResults(later.batches).filter((result) => !seen.has(result.url));
+      logResults(added, results.length, log);
+      results = [...results, ...added];
+
+      if (added.length > 0) {
+        log.step("People step: new pages");
+        const named = [...excludeNames, ...candidates.map((candidate) => candidate.person.name)];
+        const more = await findCandidates(turns, aboutYou, named, requirements, added, log);
+        candidates = [...candidates, ...more.candidates];
+        suggestion = more.suggestion || suggestion;
+      }
+    } else if (remaining.length > 0) {
+      log.line("");
+      log.line(`Skipped ${rest}: the first ones found ${candidates.length} people.`);
+    }
+
+    // If every search failed, report why rather than saying nothing was found.
+    if (succeeded === 0) throw first.error;
 
     if (results.length === 0) {
       const result: FindPeopleResult = {
@@ -928,14 +966,10 @@ async function findPeople(request: Request): Promise<Response> {
         people: [],
         partialMatches: [],
         sources: [],
-        queries,
+        queries: ranQueries,
       };
       return Response.json(result);
     }
-
-    // 3. Ask Gemini to pick out the people named in the results.
-    log.step("People step");
-    const { candidates, suggestion } = await findCandidates(turns, aboutYou, excludeNames, requirements, results, log);
 
     // 4. Have Gemini fact-check each quoted claim and judge name guesses, and
     // split the people into full and partial matches.
@@ -953,7 +987,7 @@ async function findPeople(request: Request): Promise<Response> {
       people,
       partialMatches,
       sources: results.slice(0, 10).map(toSource),
-      queries,
+      queries: ranQueries,
     };
     return Response.json(result);
   } catch (error: unknown) {

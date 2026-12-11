@@ -57,10 +57,10 @@ Nurbo is a single Next.js App Router application deployed on Vercel. The browser
 
 **People search pipeline** ([`app/api/find-people/route.ts`](app/api/find-people/route.ts)):
 
-1. Gemini reads the last 12 chat turns and returns up to five requirements and up to three search queries, or a clarifying question. Requirements come from the latest message; earlier ones carry over only when it continues them, as with "find more".
-2. Tavily runs the queries in parallel and reads up to two links the student pasted, such as a faculty directory. One failed search doesn't sink the others.
-3. Gemini picks up to eight people from the combined results, full matches first and then the closest partial matches, with a quoted phrase for each requirement it says a result confirms.
-4. The server verifies each person and each quoted phrase against the results.
+1. Gemini reads the last 12 chat turns and returns up to five requirements and up to three search queries, best first, or a clarifying question. Requirements come from the latest message; earlier ones carry over only when it continues them, as with "find more". Each earlier reply lists the queries it ran, so a follow-up searches from a different angle instead of fetching the same pages again.
+2. Tavily runs the first two queries in parallel and reads up to two links the student pasted, such as a faculty directory. One failed search doesn't sink the others.
+3. Gemini picks up to eight people from those results, full matches first and then the closest partial matches, with a quoted phrase for each requirement it says a result confirms. The server keeps those whose names and quotes appear in the results.
+4. If fewer than five people are left, Tavily runs the third query and Gemini picks people from the new pages only. So an easy search costs 2 Tavily credits and a harder one 3, with one more Gemini call.
 5. A separate Gemini call fact-checks every phrase that passed, given only the person, the requirement and about 400 characters of text on each side of the phrase. The same call judges name guesses for gender and heritage requirements.
 6. The server returns up to five full matches and up to five partial matches. It writes the reply's count of matches itself, since only it knows who passed the checks.
 
@@ -173,7 +173,7 @@ Set the same variables in Vercel's environment settings, with `BETTER_AUTH_URL` 
 ## Usage
 
 1. **Profile.** Fill in your school, year, interests and experience, or upload a resume PDF to fill in Experience. Every draft uses these details.
-2. **Find someone.** On the Email page, describe who you want to reach. Follow-ups like "find more" don't repeat people already suggested.
+2. **Find someone.** On the Email page, describe who you want to reach. Follow-ups like "find more" don't repeat people already suggested or rerun the same searches.
 3. **Pick a result.** Nurbo fills in **About the professional**, looks up an email if none is public, and drafts the email.
 4. **Revise and send.** Type a change such as "make it shorter" in the box beside Send, or edit directly. Connect Gmail once, then send.
 5. **Track.** The person appears on the Relationships page with their company, position, school, contact and today's date. Update the status as the relationship develops, or export the list as CSV.
