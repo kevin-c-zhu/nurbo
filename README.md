@@ -28,6 +28,7 @@ Cold outreach for internships and informational interviews usually spans several
 - **Per-student usage limits.** Paid and quota-limited APIs are rate-limited per student over rolling windows. A Postgres advisory lock makes concurrent requests count one at a time, failed requests give their use back, and limited responses include `Retry-After`.
 - **Model fallback.** Gemini calls go through a list of four models. A `429` or `503` moves on to the next one, and if all are busy the list is retried once after 1.5 seconds.
 - **Resume import.** A PDF resume (up to 5 MB) is sent to Gemini, which fills in the Experience field of the student's profile.
+- **Light and dark themes.** Settings offers System, Light and Dark; System follows the device's setting. In the light theme, text in the foreground, accent, error and status colors has at least 4.5:1 contrast with the background (WCAG AA).
 
 Nurbo never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the server refuses to read them. Each search result instead has a link that opens a LinkedIn people search in the student's own browser.
 
@@ -70,6 +71,7 @@ Nurbo is a single Next.js App Router application deployed on Vercel. The browser
 - **Sign-in and Gmail are separate permissions.** Google sign-in ([`lib/auth.ts`](lib/auth.ts)) asks only for name, email and profile picture. Sending email is a second consent the student gives on the Email page, so using Nurbo doesn't require granting Gmail access.
 - **The Relationships list is stored as one JSONB document** per student with an integer version for optimistic concurrency. Each save replaces the list in one row update guarded by that version; the trade-off is that each save sends the whole list, capped just under Vercel's 4.5 MB request limit.
 - **Usage limits use rolling windows** (the last 24 hours or 30 days), so there is no time zone to choose. Each use is a row in the `api_usage` table.
+- **The theme is applied by an inline script, not the server.** A Light or Dark choice is saved in a cookie on the device ([`lib/theme.ts`](lib/theme.ts)), and a script in `<head>` reads it and sets `data-theme` on `<html>` before the first paint, so the page doesn't flash the other theme. Reading the cookie in the root layout instead would force every page to render per request. Only the Settings page reads it on the server, so its control shows the saved choice on reload; that page renders per request anyway. System needs no script: CSS switches on `prefers-color-scheme`.
 - **Database access uses Neon's pooled connection**, which suits serverless functions. Migrations use the direct connection, since schema changes shouldn't go through the pooler.
 
 ## Tech Stack
@@ -215,7 +217,7 @@ app/
   account-data-provider.tsx  Syncs profile, relationships and rules with the server
 components/           Sidebar, icons and the message bar
 db/migrations/        Numbered SQL migrations
-lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships, search log and cache
+lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships, search log and cache, theme
 scripts/migrate.mts   Migration runner
 proxy.ts              Redirects visitors without a session to /sign-in
 ```

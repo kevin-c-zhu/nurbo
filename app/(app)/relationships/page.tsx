@@ -50,10 +50,10 @@ const statusStyles: Record<RelationshipStatus, { dot: string; text: string }> = 
   // A hollow dot: picked, but not emailed yet.
   target: { dot: "border border-foreground/50", text: "text-foreground/60" },
   contacted: { dot: "bg-foreground/45", text: "text-foreground/75" },
-  met: { dot: "bg-sky-300", text: "text-sky-300" },
-  warm: { dot: "bg-amber-300", text: "text-amber-300" },
+  met: { dot: "bg-status-met", text: "text-status-met" },
+  warm: { dot: "bg-status-warm", text: "text-status-warm" },
   strong: { dot: "bg-accent", text: "text-accent" },
-  close: { dot: "bg-violet-300", text: "text-violet-300" },
+  close: { dot: "bg-status-close", text: "text-status-close" },
 };
 
 // Higher is more connected; rows without a status rank below all of them.
@@ -157,7 +157,7 @@ function useDropdown() {
 }
 
 const menuClass =
-  "absolute top-full right-0 z-10 mt-1.5 rounded-lg border border-foreground/15 bg-background p-1 shadow-lg shadow-black/40";
+  "absolute top-full right-0 z-10 mt-1.5 rounded-lg border border-foreground/15 bg-background p-1 shadow-lg shadow-black/40 light:shadow-black/10";
 
 const menuItemClass =
   "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40";
@@ -431,7 +431,7 @@ export default function RelationshipsPage() {
                       type="button"
                       onClick={() => removeRow(row)}
                       aria-label={`Remove ${row.name || `row ${index + 1}`}`}
-                      className="flex h-10 w-full items-center justify-center text-foreground/35 transition-colors hover:text-red-400 focus-visible:text-red-400 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                      className="flex h-10 w-full items-center justify-center text-foreground/35 transition-colors hover:text-danger focus-visible:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                     >
                       <TrashIcon />
                     </button>
@@ -683,7 +683,7 @@ function ImportDialog({
       // Fires on Escape.
       onClose={onCancel}
       aria-labelledby="import-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-foreground/15 bg-background p-6 text-foreground shadow-2xl shadow-black/50 backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-foreground/15 bg-background p-6 text-foreground shadow-2xl shadow-black/50 backdrop:bg-black/60 light:shadow-black/15 light:backdrop:bg-black/30"
     >
       <h2 id="import-title" className="text-base font-semibold wrap-anywhere">
         {pending.fileName}

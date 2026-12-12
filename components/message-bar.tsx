@@ -109,11 +109,11 @@ function MessageBar({ message, onDismiss }: { message: BarMessage; onDismiss: ()
       }}
       // The page's background color underneath keeps the red tint of errors
       // from being see-through.
-      className="fixed bottom-6 left-1/2 z-20 w-max max-w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 rounded-lg bg-background text-sm shadow-lg shadow-black/40 transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none md:left-[calc(50%+7.5rem)] md:max-w-[min(32rem,calc(100vw-17rem))]"
+      className="fixed bottom-6 left-1/2 z-20 w-max max-w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 rounded-lg bg-background text-sm shadow-lg shadow-black/40 light:shadow-black/10 transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none md:left-[calc(50%+7.5rem)] md:max-w-[min(32rem,calc(100vw-17rem))]"
     >
       <div
         className={`flex items-center gap-1 rounded-lg border py-1.5 pr-1.5 pl-4 ${
-          isError ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-foreground/15"
+          isError ? "border-danger/30 bg-danger/10 text-danger" : "border-foreground/15"
         }`}
       >
         {isError ? <AlertCircleIcon className="mt-1.5 mr-1.5 size-4 shrink-0 self-start" /> : null}

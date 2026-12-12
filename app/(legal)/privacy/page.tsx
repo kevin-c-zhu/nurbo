@@ -58,8 +58,9 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Nurbo uses cookies only to keep you signed in and to complete Google sign-in securely.
-        It doesn&apos;t use advertising or analytics cookies.
+        Nurbo uses cookies only to keep you signed in, to complete Google sign-in securely, and
+        to remember whether you chose light or dark mode on that device. It doesn&apos;t use
+        advertising or analytics cookies.
       </p>
 
       <h2>How we use it</h2>

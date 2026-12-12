@@ -1,26 +1,65 @@
 @import "tailwindcss";
 
+/* The light theme. It applies when the student picks Light in Settings, or
+   keeps the default, System, on a device set to light mode. Picking Dark
+   keeps the dark theme even on a light device. lib/theme.ts sets data-theme
+   on <html>. Use it as `light:` in class names for colors that aren't
+   variables below, like Google's sign-in button. */
+@custom-variant light {
+  &:where([data-theme="light"], [data-theme="light"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: light) {
+    &:where(:not([data-theme="dark"], [data-theme="dark"] *)) {
+      @slot;
+    }
+  }
+}
+
 :root {
+  /* The logo badge's colors. They stay the same in both themes, so the logo
+     always looks the same. */
+  --brand: #91C38D;
+  --brand-ink: #0b0f0c;
+
   --background: #0b0f0c;
   --foreground: #c5d5c2;
-  --accent: #91C38D;
+  --accent: var(--brand);
+  --danger: var(--color-red-400);
+  /* Relationship statuses past Contacted (app/(app)/relationships). */
+  --status-met: var(--color-sky-300);
+  --status-warm: var(--color-amber-300);
+  --status-close: var(--color-violet-300);
   color-scheme: dark;
+
+  /* Text in every color here, including the accent, has at least 4.5:1
+     contrast with the background, the WCAG AA minimum. Text is nearly black
+     because hints fade it to 60%, which loses contrast faster on light
+     backgrounds. */
+  @variant light {
+    --background: #f5faf5;
+    --foreground: #0c140e;
+    --accent: #237321;
+    --danger: var(--color-red-700);
+    --status-met: var(--color-sky-700);
+    --status-warm: var(--color-amber-700);
+    --status-close: var(--color-violet-700);
+    color-scheme: light;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-danger: var(--danger);
+  --color-status-met: var(--status-met);
+  --color-status-warm: var(--status-warm);
+  --color-status-close: var(--status-close);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0b0f0c;
-    --foreground: #c5d5c2;
-    --accent: #91C38D;
-  }
 }
 
 body {

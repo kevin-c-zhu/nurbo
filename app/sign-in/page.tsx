@@ -41,7 +41,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
     <main className="flex min-h-screen items-center justify-center px-4 py-12 sm:px-6">
       <div className="w-full max-w-md">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-background">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-ink">
             <SendIcon className="size-[18px]" />
           </span>
           <span className="leading-tight">
@@ -70,7 +70,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           {error ? (
             <p
               role="alert"
-              className="mb-4 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-400"
+              className="mb-4 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
             >
               Google sign-in didn&apos;t finish. Please try again.
             </p>

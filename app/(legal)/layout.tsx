@@ -22,7 +22,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
           href="/"
           className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-background">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-ink">
             <SendIcon className="size-4" />
           </span>
           <span className="text-[15px] font-semibold tracking-tight">Nurbo</span>
