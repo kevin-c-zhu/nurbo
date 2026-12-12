@@ -491,7 +491,6 @@ function PersonCard({
         <ul className="mt-2 space-y-1 text-xs">
           {requirements.map((requirement) => {
             const isMet = !person.missing.includes(requirement);
-            const evidence = person.evidence.find((item) => item.requirement === requirement);
             return (
               <li
                 key={requirement}
@@ -513,19 +512,6 @@ function PersonCard({
                 <span>
                   <span className="sr-only">{isMet ? "Matches: " : "Not confirmed: "}</span>
                   <span className={`font-medium ${isMet ? "text-foreground/90" : ""}`}>{requirement}</span>
-                  {evidence ? (
-                    <>
-                      : “{evidence.quote}”{" "}
-                      <a
-                        href={evidence.source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-accent hover:underline"
-                      >
-                        {evidence.source.title}
-                      </a>
-                    </>
-                  ) : null}
                 </span>
               </li>
             );
