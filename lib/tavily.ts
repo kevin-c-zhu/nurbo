@@ -1,9 +1,11 @@
 // Shared helper for calling Tavily's web search API from Route Handlers. With
 // TAVILY_API_KEY in .env.local, requests use your free account (1,000 credits a
 // month, no credit card). Without it, they fall back to Tavily's keyless mode,
-// which is free but rate-limited and meant for light use.
+// which is free but rate-limited and meant for light use. In development,
+// responses are saved and reused (see search-cache.ts) to save credits.
 
 import { isBlockedSourceUrl } from "./people";
+import { cached } from "./search-cache";
 
 const TAVILY_SEARCH_ENDPOINT = "https://api.tavily.com/search";
 const TAVILY_EXTRACT_ENDPOINT = "https://api.tavily.com/extract";
@@ -17,6 +19,13 @@ export type WebResult = {
   title: string;
   url: string;
   content: string;
+};
+
+export type WebPages = {
+  results: WebResult[];
+  // When the development cache saved these results, or null if they were
+  // fetched just now.
+  cachedAt: number | null;
 };
 
 export class TavilyError extends Error {
@@ -56,7 +65,13 @@ function errorMessage(status: number, data: unknown): string {
   return message ?? "Tavily could not complete the search. Please try again.";
 }
 
-async function callTavily(endpoint: string, body: object): Promise<unknown> {
+// Calls Tavily, or in development returns the saved response to the same
+// request if there is one.
+function callTavily(endpoint: string, body: object): Promise<{ value: unknown; cachedAt: number | null }> {
+  return cached({ endpoint, body }, () => fetchTavily(endpoint, body));
+}
+
+async function fetchTavily(endpoint: string, body: object): Promise<unknown> {
   const apiKey = process.env.TAVILY_API_KEY;
 
   let response: Response;
@@ -116,33 +131,35 @@ function absolutizeLinks(markdown: string, pageUrl: string): string {
   });
 }
 
-export async function searchWeb(query: string, maxResults = 8): Promise<WebResult[]> {
-  const data = await callTavily(TAVILY_SEARCH_ENDPOINT, {
+export async function searchWeb(query: string, maxResults = 8): Promise<WebPages> {
+  const { value, cachedAt } = await callTavily(TAVILY_SEARCH_ENDPOINT, {
     query,
     search_depth: "basic",
     max_results: maxResults,
     exclude_domains: EXCLUDED_DOMAINS,
   });
 
-  return readResults(data, "content").map((result) => ({
+  const results = readResults(value, "content").map((result) => ({
     ...result,
     content: result.content.replace(/\s+/g, " ").trim().slice(0, MAX_SNIPPET_LENGTH),
   }));
+  return { results, cachedAt };
 }
 
 // Reads pages the student linked to, such as a department's faculty directory.
-export async function readPages(urls: string[]): Promise<WebResult[]> {
+export async function readPages(urls: string[]): Promise<WebPages> {
   const allowed = urls.filter((url) => !isBlockedSourceUrl(url));
-  if (allowed.length === 0) return [];
+  if (allowed.length === 0) return { results: [], cachedAt: null };
 
-  const data = await callTavily(TAVILY_EXTRACT_ENDPOINT, {
+  const { value, cachedAt } = await callTavily(TAVILY_EXTRACT_ENDPOINT, {
     urls: allowed,
     extract_depth: "basic",
     format: "markdown",
   });
 
-  return readResults(data, "raw_content").map((result) => ({
+  const results = readResults(value, "raw_content").map((result) => ({
     ...result,
     content: absolutizeLinks(result.content, result.url).slice(0, MAX_PAGE_LENGTH),
   }));
+  return { results, cachedAt };
 }

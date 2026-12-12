@@ -17,6 +17,7 @@
 /.next/
 /out/
 /.data/
+/.search-cache/
 
 # production
 /build

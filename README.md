@@ -155,6 +155,7 @@ Generate `BETTER_AUTH_SECRET` and `GMAIL_TOKEN_ENCRYPTION_KEY` with `openssl ran
 | `TAVILY_API_KEY` | No | Without it, Tavily's keyless mode is used, which is free but rate-limited. The free plan includes 1,000 credits a month with no credit card. |
 | `HUNTER_API_KEY` | No | Without it, email lookup is unavailable and students enter emails by hand. The free plan includes 50 credits a month, charged only when an email is found. |
 | `SEARCH_DEBUG` | No | Set to `0` to turn off the people search log that `npm run dev` prints. The log never runs in production. |
+| `SEARCH_CACHE` | No | Set to `0` to make `npm run dev` always search live instead of reusing saved Tavily results. The cache never runs in production. |
 
 ### 5. Run the app
 
@@ -165,6 +166,8 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) and sign in with the Google account you added as a test user.
 
 While `npm run dev` runs, each people search prints a log to the terminal ([`lib/search-log.ts`](lib/search-log.ts)): the requirements and queries Gemini planned, the pages that came back, each claimed match and whether it passed the quote check and the fact-check, each name guess, and why each person was shown, held back as a partial match, or dropped. It's printed only in development, since it includes what the student typed and details about the people found.
+
+`npm run dev` also saves every Tavily response to `.search-cache/` ([`lib/search-cache.ts`](lib/search-cache.ts)), a folder git ignores, and reuses it when the same request comes up again, so repeating a search while testing doesn't spend credits. The search log marks reused results with "from the dev cache" and how old they are. Saved results never expire, so delete the folder to fetch fresh pages. The cache is off in production: reusing one student's results for another would need Tavily's approval first, and the privacy policy doesn't cover keeping pages about the people found.
 
 ### Deploying
 
@@ -212,7 +215,7 @@ app/
   account-data-provider.tsx  Syncs profile, relationships and rules with the server
 components/           Sidebar, icons and the message bar
 db/migrations/        Numbered SQL migrations
-lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships, search log
+lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships, search log and cache
 scripts/migrate.mts   Migration runner
 proxy.ts              Redirects visitors without a session to /sign-in
 ```

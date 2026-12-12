@@ -791,8 +791,8 @@ async function runSearches(
   let error: unknown;
   settled.forEach((item, index) => {
     if (item.status === "fulfilled") {
-      batches.push(item.value);
-      log.line(`${names[index]}: ${item.value.length} pages`);
+      batches.push(item.value.results);
+      log.line(`${names[index]}: ${item.value.results.length} pages${cacheNote(item.value.cachedAt)}`);
     } else {
       error ??= item.reason;
       log.line(`${names[index]}: failed (${item.reason instanceof Error ? item.reason.message : "unknown error"})`);
@@ -800,6 +800,22 @@ async function runSearches(
   });
 
   return { batches, error };
+}
+
+// Says when results came from the development cache, so a search that reused
+// old pages (and spent no credit) is easy to spot.
+function cacheNote(cachedAt: number | null): string {
+  if (cachedAt === null) return "";
+
+  const minutes = Math.round((Date.now() - cachedAt) / 60_000);
+  const age = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const saved =
+    minutes < 60
+      ? age.format(-minutes, "minute")
+      : minutes < 48 * 60
+        ? age.format(-Math.round(minutes / 60), "hour")
+        : age.format(-Math.round(minutes / 1440), "day");
+  return ` (from the dev cache, saved ${saved})`;
 }
 
 function logResults(results: WebResult[], offset: number, log: SearchLog) {
