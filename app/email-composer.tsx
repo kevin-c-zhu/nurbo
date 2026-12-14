@@ -7,6 +7,7 @@ import { formatStudentProfile } from "../lib/profile";
 import {
   ArrowUpIcon,
   CheckIcon,
+  EyeIcon,
   SendIcon,
   SparklesIcon,
   SpinnerIcon,
@@ -26,6 +27,7 @@ import {
 } from "../lib/relationships";
 import { useAccountData } from "./account-data-provider";
 import { useEmailDraft, type SentEmail } from "./email-draft-provider";
+import EmailPreview from "./email-preview";
 import PeopleFinder from "./people-finder";
 
 type GoogleStatus = {
@@ -48,7 +50,7 @@ function isGoogleStatus(value: unknown): value is GoogleStatus {
 }
 
 export default function EmailComposer() {
-  const { profile, updateRelationships } = useAccountData();
+  const { profile, updateRelationships, emailSignature } = useAccountData();
   const aboutYou = formatStudentProfile(profile);
   // These live in EmailDraftProvider so they survive switching pages.
   const draft = useEmailDraft();
@@ -67,6 +69,7 @@ export default function EmailComposer() {
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [statusCheckFailed, setStatusCheckFailed] = useState(false);
   const [isFindingEmail, setIsFindingEmail] = useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const aboutSectionRef = useRef<HTMLElement>(null);
 
   // Send stays locked after an email goes out until the sending account,
@@ -618,41 +621,63 @@ export default function EmailComposer() {
               </div>
             </form>
 
-            {/* The tooltip is on a wrapper because some browsers don't show
-                tooltips on disabled buttons. */}
-            <span
-              className="ml-auto"
-              title={
-                alreadySent
-                  ? "Change the recipient, subject or body to send another."
-                  : undefined
-              }
-            >
+            <div className="ml-auto flex items-center gap-2">
+              {/* The email as it will look in Outlook, with the signature
+                  from Settings. */}
               <button
                 type="button"
-                onClick={handleSend}
-                disabled={isSending || isRevising || !googleStatus?.connected || alreadySent}
-                className="btn btn-primary"
+                onClick={() => setIsPreviewOpen(true)}
+                disabled={!emailDraft.trim()}
+                className="btn btn-secondary py-[7px]"
               >
-                {isSending ? (
-                  <>
-                    <SpinnerIcon />
-                    Sending…
-                  </>
-                ) : alreadySent ? (
-                  <>
-                    <CheckIcon />
-                    Sent
-                  </>
-                ) : (
-                  <>
-                    <SendIcon />
-                    Send email
-                  </>
-                )}
+                <EyeIcon />
+                Preview
               </button>
-            </span>
+
+              {/* The tooltip is on a wrapper because some browsers don't show
+                  tooltips on disabled buttons. */}
+              <span
+                title={
+                  alreadySent
+                    ? "Change the recipient, subject or body to send another."
+                    : undefined
+                }
+              >
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={isSending || isRevising || !googleStatus?.connected || alreadySent}
+                  className="btn btn-primary"
+                >
+                  {isSending ? (
+                    <>
+                      <SpinnerIcon />
+                      Sending…
+                    </>
+                  ) : alreadySent ? (
+                    <>
+                      <CheckIcon />
+                      Sent
+                    </>
+                  ) : (
+                    <>
+                      <SendIcon />
+                      Send email
+                    </>
+                  )}
+                </button>
+              </span>
+            </div>
           </div>
+
+          {isPreviewOpen ? (
+            <EmailPreview
+              subject={subjectLine.trim()}
+              body={emailDraft.trim()}
+              signature={emailSignature}
+              onClose={() => setIsPreviewOpen(false)}
+            />
+          ) : null}
         </section>
 
         <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-foreground/10 p-5">

@@ -29,6 +29,7 @@ Cold outreach for internships and informational interviews usually spans several
 - **Model fallback.** Gemini calls go through a list of four models. A `429` or `503` moves on to the next one, and if all are busy the list is retried once after 1.5 seconds.
 - **Resume import.** A PDF resume (up to 5 MB) is sent to Gemini, which fills in the Experience field of the student's profile.
 - **Email signatures.** A signature pasted from Gmail into Settings keeps its formatting, links and images, and shows in a Gmail-styled box. It's cleaned against an allowlist of tags, attributes, styles and URL schemes in the browser when pasted and again on the server before it's saved. An email with a signature is sent as HTML with a plain-text copy, laid out with Gmail's own markup: the body, a blank line, then the signature, with no "--" line above it. When a signature will follow, the draft prompt asks for just a sign-off and name, so contact details aren't repeated.
+- **Email preview.** Preview, beside Send, shows the email as Outlook on the web shows it: the subject, then the body and signature on white, with Outlook's text sizes, color and line spacing, in its Segoe UI font where the device has it. The browser builds it with the same function and saved signature the server sends with, and shows it in a sandboxed frame that the app's styles can't reach and where nothing can run.
 - **Light and dark themes.** Settings offers System, Light and Dark; System follows the device's setting. In the light theme, text in the foreground, accent, error and status colors has at least 4.5:1 contrast with the background (WCAG AA).
 
 Nurbo never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the server refuses to read them. Each search result instead has a link that opens a LinkedIn people search in the student's own browser.
@@ -182,7 +183,7 @@ Set the same variables in Vercel's environment settings, with `BETTER_AUTH_URL` 
 1. **Profile.** Fill in your school, year, interests and experience, or upload a resume PDF to fill in Experience. Every draft uses these details.
 2. **Find someone.** On the Email page, describe who you want to reach. Follow-ups like "find more" don't repeat people already suggested or rerun the same searches.
 3. **Pick a result.** Nurbo fills in **About the professional**, looks up an email if none is public, and drafts the email.
-4. **Revise and send.** Type a change such as "make it shorter" in the box beside Send, or edit directly. Connect Gmail once, then send.
+4. **Revise and send.** Type a change such as "make it shorter" in the box beside Send, or edit directly. **Preview** shows how the email, with your signature from Settings, will look in Outlook. Connect Gmail once, then send.
 5. **Track.** The person appears on the Relationships page with their company, position, school, contact and today's date. Update the status as the relationship develops, or export the list as CSV.
 
 **Usage limits** per student, defined in [`lib/usage-limits.ts`](lib/usage-limits.ts):
@@ -216,6 +217,7 @@ app/
   sign-in/            Google sign-in page
   people-finder.tsx   The people search chat
   email-composer.tsx  Drafting, revision and sending
+  email-preview.tsx   The Preview popup, styled like Outlook on the web
   account-data-provider.tsx  Syncs profile, relationships and rules with the server
 components/           Sidebar, icons and the message bar
 db/migrations/        Numbered SQL migrations
@@ -229,6 +231,7 @@ proxy.ts              Redirects visitors without a session to /sign-in
 - **Results can be wrong or out of date.** Search results reflect what's on the web, and found emails are predictions. Students should verify both before sending.
 - **Strict matching hides some real matches.** A person is a full match only when a result states every requirement. Traits that bios rarely mention, such as heritage, often leave real matches among the partial ones, as does a quote Gemini didn't copy exactly. The fact-check is itself a model's judgment, so it can still accept or reject evidence wrongly. Name guesses are wrong for some people, such as someone who took a spouse's surname, and the card doesn't mark which matches rely on one. Names also signal some heritages, such as East and South Asian, far better than others, so searches for other groups find fewer full matches. Each person's summary is Gemini's own wording and isn't checked, so it can still claim something the checklist marks as unconfirmed.
 - **Search coverage is uneven without LinkedIn.** Company team pages name many employees, but people in roles like alumni software engineers are often named only on LinkedIn, so some searches find few people or none.
+- **The preview matches one email app.** It copies Outlook on the web, using sizes and colors measured from screenshots. Other email apps, dark modes and settings that block pictures can change how the email looks, and devices without Segoe UI show it in their own font.
 - **Gmail access requires Google verification for public use.** `gmail.send` is a sensitive scope. While the consent screen is in Testing, only listed test users can connect Gmail, and their refresh tokens may expire after seven days. After the app is published, students see Google's "unverified app" warning until Google verifies it. School-managed Google Workspace accounts may also block third-party OAuth apps.
 - **Free-tier quotas cap usage.** Tavily, Hunter and Gemini allowances are shared by every student, which is why per-student limits exist. On Gemini's free tier, Google may use prompts to improve its products; a billed Gemini project doesn't.
 - **No automated tests.** Correctness currently relies on type-checking, linting and manual testing.

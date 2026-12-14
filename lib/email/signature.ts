@@ -14,6 +14,7 @@ import {
   SIGNATURE_TAGS,
   usesScheme,
 } from "../email-signature";
+import { emailHtml } from "./html";
 
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: SIGNATURE_TAGS,
@@ -76,52 +77,13 @@ export type OutgoingEmail = {
 // The email as Gmail would send it. Without a signature it stays plain text,
 // as before signatures existed. With one, it's sent as HTML with a
 // plain-text copy, like every email Gmail sends: the body, a blank line,
-// then the signature, using Gmail's own markup. There's no "--" line above
-// the signature, which Outlook never adds and Gmail can turn off.
+// then the signature, using Gmail's own markup (lib/email/html.ts). There's
+// no "--" line above the signature, which Outlook never adds and Gmail can
+// turn off.
 export function composeEmail(body: string, signature: string): OutgoingEmail {
   const signatureHtml = sanitizeSignatureHtml(signature);
   if (!signatureHtml) return { text: body, html: null };
 
   const text = `${body}\n\n${signatureText(signatureHtml)}`;
-  // One blank line, as <div><br></div>. Gmail also puts <br clear="all">
-  // there, but its last line of text isn't in a <div> of its own. After
-  // ours, that <br> would add a second blank line.
-  const html =
-    `<div dir="ltr">${bodyHtml(body)}<div><br></div>` +
-    `<div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">${signatureHtml}</div></div>`;
-  return { text, html };
-}
-
-// Each line in its own <div>, and blank lines as <div><br></div>, as Gmail
-// writes them. Web addresses and email addresses become links, as Gmail
-// makes them when sending.
-function bodyHtml(body: string): string {
-  return body
-    .split(/\r?\n/)
-    .map((line) => (line ? `<div>${linkify(line)}</div>` : "<div><br></div>"))
-    .join("");
-}
-
-const LINK_PATTERN =
-  /\bhttps?:\/\/[^\s<>"]*[^\s<>".,;:!?)'\]]|[\w.+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
-
-function linkify(line: string): string {
-  let html = "";
-  let end = 0;
-  for (const match of line.matchAll(LINK_PATTERN)) {
-    const link = match[0];
-    const href = link.includes("://") ? link : `mailto:${link}`;
-    html += `${escapeHtml(line.slice(end, match.index))}<a href="${escapeHtml(href)}">${escapeHtml(link)}</a>`;
-    end = match.index + link.length;
-  }
-  return html + escapeHtml(line.slice(end));
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  return { text, html: emailHtml(body, signatureHtml) };
 }
