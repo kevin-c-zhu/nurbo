@@ -155,6 +155,10 @@ export function isProfileEmpty(profile: StudentProfile): boolean {
   );
 }
 
+// The order of Education and Experience is the student's: they can drag
+// entries anywhere. Dates decide only where a new entry first goes, and the
+// order of the lists a resume fills in.
+
 // Newest first, as on LinkedIn: by end year, then start year. A missing year
 // counts as newer than any other, so entries without an end year (current
 // roles, or none given) come first, and an entry with no years at all comes
@@ -167,14 +171,36 @@ function newestFirst(
   return rank(b.endYear) - rank(a.endYear) || rank(b.startYear) - rank(a.startYear);
 }
 
+function compareExperience(a: ExperienceEntry, b: ExperienceEntry): number {
+  return newestFirst(a.current ? { ...a, endYear: "" } : a, b.current ? { ...b, endYear: "" } : b);
+}
+
 export function sortEducation(entries: EducationEntry[]): EducationEntry[] {
   return [...entries].sort(newestFirst);
 }
 
 export function sortExperience(entries: ExperienceEntry[]): ExperienceEntry[] {
-  return [...entries].sort((a, b) =>
-    newestFirst(a.current ? { ...a, endYear: "" } : a, b.current ? { ...b, endYear: "" } : b),
-  );
+  return [...entries].sort(compareExperience);
+}
+
+// Puts a new entry above the first one, from the top, that isn't newer than
+// it, so it also goes above entries with the same years. In a list in date
+// order, that's its place in the order.
+function insertByDate<T>(entries: T[], entry: T, compare: (a: T, b: T) => number): T[] {
+  const index = entries.findIndex((other) => compare(entry, other) <= 0);
+  if (index === -1) return [...entries, entry];
+  return [...entries.slice(0, index), entry, ...entries.slice(index)];
+}
+
+export function addEducation(entries: EducationEntry[], entry: EducationEntry): EducationEntry[] {
+  return insertByDate(entries, entry, newestFirst);
+}
+
+export function addExperience(
+  entries: ExperienceEntry[],
+  entry: ExperienceEntry,
+): ExperienceEntry[] {
+  return insertByDate(entries, entry, compareExperience);
 }
 
 // Whether a graduation year is still to come. Most schools graduate in the

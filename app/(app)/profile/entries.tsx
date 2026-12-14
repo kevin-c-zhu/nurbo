@@ -2,21 +2,45 @@
 
 // Education and Experience on the Profile page: lists of entries, like
 // LinkedIn's. Each entry is added or edited in a popup, and saving the popup
-// saves the profile right away. Entries are kept newest first.
+// saves the profile right away. A new entry goes in by its dates (see
+// addEducation in lib/profile.ts); after that, entries stay where they are
+// and can be dragged into any order by the handle on their left.
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type Modifier,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   BriefcaseIcon,
   ChevronDownIcon,
   GraduationCapIcon,
+  GripIcon,
   PencilIcon,
   PlusIcon,
   SpinnerIcon,
 } from "../../../components/icons";
+import { useMessageBar } from "../../../components/message-bar";
 import {
+  addEducation,
+  addExperience,
   EMPTY_EDUCATION,
   EMPTY_EXPERIENCE,
-  sortEducation,
-  sortExperience,
   yearRange,
   type EducationEntry,
   type ExperienceEntry,
@@ -40,7 +64,7 @@ export function EducationSection({
   const entries = profile.education;
 
   function save(list: EducationEntry[]) {
-    return onSave({ ...profile, education: sortEducation(list) });
+    return onSave({ ...profile, education: list });
   }
 
   return (
@@ -48,17 +72,30 @@ export function EducationSection({
       title="Education"
       addLabel="Add school"
       emptyText="Add your schools, like your college and high school, with your majors, minors and activities."
+      entries={entries}
+      icon={<GraduationCapIcon className="size-5" />}
+      entryTitle={(entry) => entry.school || "School not given"}
+      details={(entry) => (
+        <>
+          <Detail>{[entry.degree, entry.majors].filter(Boolean).join(", ")}</Detail>
+          <Detail>{entry.minors ? `Minor in ${entry.minors}` : ""}</Detail>
+          <Detail muted>{yearRange(entry.startYear, entry.endYear)}</Detail>
+          <Detail muted>
+            {entry.activities ? `Activities and societies: ${entry.activities}` : ""}
+          </Detail>
+        </>
+      )}
       onAdd={() => setEditing("new")}
+      onEdit={setEditing}
+      onReorder={save}
       dialog={
         editing === null ? null : (
           <EducationDialog
             initial={editing === "new" ? EMPTY_EDUCATION : entries[editing]}
             onSave={(entry) =>
               save(
-                // A new entry goes first, so it shows above any with the
-                // same years once the list is sorted.
                 editing === "new"
-                  ? [entry, ...entries]
+                  ? addEducation(entries, entry)
                   : entries.map((old, index) => (index === editing ? entry : old)),
               )
             }
@@ -71,23 +108,7 @@ export function EducationSection({
           />
         )
       }
-    >
-      {entries.map((entry, index) => (
-        <EntryRow
-          key={index}
-          icon={<GraduationCapIcon className="size-5" />}
-          title={entry.school || "School not given"}
-          onEdit={() => setEditing(index)}
-        >
-          <Detail>{[entry.degree, entry.majors].filter(Boolean).join(", ")}</Detail>
-          <Detail>{entry.minors ? `Minor in ${entry.minors}` : ""}</Detail>
-          <Detail muted>{yearRange(entry.startYear, entry.endYear)}</Detail>
-          <Detail muted>
-            {entry.activities ? `Activities and societies: ${entry.activities}` : ""}
-          </Detail>
-        </EntryRow>
-      ))}
-    </EntrySection>
+    />
   );
 }
 
@@ -102,7 +123,7 @@ export function ExperienceSection({
   const entries = profile.experience;
 
   function save(list: ExperienceEntry[]) {
-    return onSave({ ...profile, experience: sortExperience(list) });
+    return onSave({ ...profile, experience: list });
   }
 
   return (
@@ -110,17 +131,31 @@ export function ExperienceSection({
       title="Experience"
       addLabel="Add role"
       emptyText="Add jobs, internships, research, leadership roles and projects."
+      entries={entries}
+      icon={<BriefcaseIcon className="size-5" />}
+      entryTitle={(entry) => entry.title || "Role not given"}
+      details={(entry) => (
+        <>
+          <Detail>{entry.organization}</Detail>
+          <Detail muted>
+            {entry.current
+              ? `${entry.startYear ? `${entry.startYear} – ` : ""}Present`
+              : yearRange(entry.startYear, entry.endYear)}
+          </Detail>
+          <Detail preserveLines>{entry.description}</Detail>
+        </>
+      )}
       onAdd={() => setEditing("new")}
+      onEdit={setEditing}
+      onReorder={save}
       dialog={
         editing === null ? null : (
           <ExperienceDialog
             initial={editing === "new" ? EMPTY_EXPERIENCE : entries[editing]}
             onSave={(entry) =>
               save(
-                // A new entry goes first, so it shows above any with the
-                // same years once the list is sorted.
                 editing === "new"
-                  ? [entry, ...entries]
+                  ? addExperience(entries, entry)
                   : entries.map((old, index) => (index === editing ? entry : old)),
               )
             }
@@ -133,43 +168,108 @@ export function ExperienceSection({
           />
         )
       }
-    >
-      {entries.map((entry, index) => (
-        <EntryRow
-          key={index}
-          icon={<BriefcaseIcon className="size-5" />}
-          title={entry.title || "Role not given"}
-          onEdit={() => setEditing(index)}
-        >
-          <Detail>{entry.organization}</Detail>
-          <Detail muted>
-            {entry.current
-              ? `${entry.startYear ? `${entry.startYear} – ` : ""}Present`
-              : yearRange(entry.startYear, entry.endYear)}
-          </Detail>
-          <Detail preserveLines>{entry.description}</Detail>
-        </EntryRow>
-      ))}
-    </EntrySection>
+    />
   );
 }
 
-function EntrySection({
+// An ID for each entry while the page is open, which dragging needs. Entries
+// don't have IDs of their own. Moving an entry keeps the same object, so it
+// keeps its ID; an edited entry is a new object and gets a new one.
+const entryIds = new WeakMap<object, string>();
+let lastEntryId = 0;
+
+function entryId(entry: object): string {
+  let id = entryIds.get(entry);
+  if (!id) {
+    lastEntryId += 1;
+    id = `entry-${lastEntryId}`;
+    entryIds.set(entry, id);
+  }
+  return id;
+}
+
+// Entries move only up and down.
+const upAndDownOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+
+function EntrySection<T extends object>({
   title,
   addLabel,
   emptyText,
+  entries,
+  icon,
+  entryTitle,
+  details,
   onAdd,
+  onEdit,
+  onReorder,
   dialog,
-  children,
 }: {
   title: string;
   addLabel: string;
   emptyText: string;
+  entries: T[];
+  icon: ReactNode;
+  entryTitle: (entry: T) => string;
+  details: (entry: T) => ReactNode;
   onAdd: () => void;
+  onEdit: (index: number) => void;
+  onReorder: (entries: T[]) => Promise<void>;
   dialog: ReactNode;
-  children: ReactNode[];
 }) {
   const headingId = `${title.toLowerCase()}-heading`;
+  // Keeps dnd-kit's hidden instructions' IDs the same on the server and in
+  // the browser.
+  const dndId = useId();
+  const { showError } = useMessageBar();
+  // The new order while it's saving, so a dropped entry stays where it was
+  // dropped instead of jumping back until the save finishes. Moving and
+  // editing wait for the save.
+  const [moving, setMoving] = useState<T[] | null>(null);
+  const shown = moving ?? entries;
+  const ids = shown.map(entryId);
+  const canMove = shown.length > 1 && moving === null;
+
+  const sensors = useSensors(
+    // A few pixels of movement before a drag starts, so a click on the handle
+    // doesn't count as one.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  function name(id: UniqueIdentifier): string {
+    const entry = shown[ids.indexOf(String(id))];
+    return entry ? entryTitle(entry) : "The entry";
+  }
+
+  function place(id: UniqueIdentifier): string {
+    return `${ids.indexOf(String(id)) + 1} of ${ids.length}`;
+  }
+
+  // What screen readers hear while an entry is moved with the keyboard.
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${name(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `${name(active.id)} is now at place ${place(over.id)}.` : undefined,
+    onDragEnd: ({ active, over }) =>
+      over ? `${name(active.id)} was dropped at place ${place(over.id)}.` : undefined,
+    onDragCancel: ({ active }) => `Moving was canceled. ${name(active.id)} is back where it was.`,
+  };
+
+  async function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const next = arrayMove(shown, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
+    setMoving(next);
+    try {
+      await onReorder(next);
+    } catch (error: unknown) {
+      showError(
+        error instanceof Error ? error.message : "Couldn't save the new order. Please try again.",
+      );
+    } finally {
+      setMoving(null);
+    }
+  }
+
   return (
     <section className="card mt-6 max-w-2xl" aria-labelledby={headingId}>
       <div className="flex items-center justify-between gap-4 px-5 pt-5 sm:px-6 sm:pt-6">
@@ -181,8 +281,39 @@ function EntrySection({
           {addLabel}
         </button>
       </div>
-      {children.length > 0 ? (
-        <ul className="divide-y divide-foreground/10 px-5 pb-1 sm:px-6">{children}</ul>
+      {shown.length > 0 ? (
+        <DndContext
+          id={dndId}
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[upAndDownOnly]}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: {
+              draggable:
+                "To move this entry, press Space, then the up and down arrow keys, then Space again to drop it. Press Escape to cancel.",
+            },
+          }}
+          onDragEnd={(event) => void handleDragEnd(event)}
+        >
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+            <ul className="divide-y divide-foreground/10 px-5 pb-1 sm:px-6">
+              {shown.map((entry, index) => (
+                <EntryRow
+                  key={ids[index]}
+                  id={ids[index]}
+                  icon={icon}
+                  title={entryTitle(entry)}
+                  showHandle={shown.length > 1}
+                  canMove={canMove}
+                  onEdit={moving === null ? () => onEdit(index) : undefined}
+                >
+                  {details(entry)}
+                </EntryRow>
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
       ) : (
         <p className="field-hint px-5 pt-2 pb-5 sm:px-6 sm:pb-6">{emptyText}</p>
       )}
@@ -192,24 +323,74 @@ function EntrySection({
 }
 
 function EntryRow({
+  id,
   icon,
   title,
+  showHandle,
+  canMove,
   onEdit,
   children,
 }: {
+  id: string;
   icon: ReactNode;
   title: string;
-  onEdit: () => void;
+  // Lists of one have nothing to move around.
+  showHandle: boolean;
+  canMove: boolean;
+  // Left out while a new order is saving.
+  onEdit?: () => void;
   children: ReactNode;
 }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id, disabled: !canMove });
+
   return (
-    <li className="flex gap-3.5 py-4">
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-foreground/15 bg-foreground/[0.04] text-foreground/60"
-      >
-        {icon}
-      </span>
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      // While dragged, the entry lifts off the card: a little lighter than
+      // it, with a shadow, and widened by margins its padding cancels out, so
+      // its text doesn't move.
+      className={`relative flex gap-3.5 py-4 ${
+        isDragging
+          ? "z-10 -mx-3 rounded-lg border-transparent bg-[color-mix(in_oklab,var(--foreground)_7%,var(--background))] px-3 shadow-xl ring-1 shadow-black/40 ring-foreground/15 light:shadow-black/15"
+          : ""
+      }`}
+    >
+      <div className={`flex shrink-0 items-start gap-1 ${showHandle ? "-ml-2" : ""}`}>
+        {showHandle ? (
+          // The handle: press and drag it with a mouse or finger, or focus it
+          // and press Space to move the entry with the arrow keys.
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            aria-label={`Move ${title}`}
+            title="Drag to move"
+            className={`flex h-10 w-6 touch-none items-center justify-center rounded-md text-foreground/50 transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+              canMove || isDragging
+                ? "cursor-grab hover:bg-foreground/10 hover:text-foreground active:cursor-grabbing"
+                : "cursor-default"
+            }`}
+          >
+            <GripIcon className="size-4" />
+          </button>
+        ) : null}
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-foreground/15 bg-foreground/[0.04] text-foreground/60"
+        >
+          {icon}
+        </span>
+      </div>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold wrap-anywhere">{title}</p>
         {children}
@@ -217,9 +398,10 @@ function EntryRow({
       <button
         type="button"
         onClick={onEdit}
+        disabled={!onEdit}
         aria-label={`Edit ${title}`}
         title="Edit"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
       >
         <PencilIcon className="size-4" />
       </button>
