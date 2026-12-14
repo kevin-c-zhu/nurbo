@@ -191,7 +191,7 @@ Set the same variables in Vercel's environment settings, with `BETTER_AUTH_URL` 
 
 | Feature | Limit |
 | --- | --- |
-| People searches | 25 per 30 days |
+| People searches | 50 per 30 days |
 | Email lookups (Hunter) | 3 per 30 days |
 | Email drafts and revisions (shared) | 60 per 24 hours |
 | Faculty page reads | 30 per 24 hours |

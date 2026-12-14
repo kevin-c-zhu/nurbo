@@ -19,7 +19,7 @@ const WINDOWS: Record<Window, { interval: string; label: string }> = {
 // `noun` names what's counted; `action` finishes "You can ___ again".
 export const USAGE_LIMITS = {
   "people-search": {
-    limit: 25,
+    limit: 50,
     window: "month",
     noun: "people searches",
     action: "search for people",
