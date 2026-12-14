@@ -32,9 +32,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>What you enter:</strong> your profile (name, school, majors and minors,
-          graduation year, career interests and experience), the email rules you add in Settings,
-          your Relationships list, and what you type into the people finder and the email
-          composer.
+          graduation year, career interests and experience), the email rules and email signature
+          you add in Settings, your Relationships list, and what you type into the people finder
+          and the email composer.
         </li>
         <li>
           <strong>Resumes you upload:</strong> read once to fill in your Experience field. Nurbo

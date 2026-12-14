@@ -1,7 +1,8 @@
 // Reads and saves each student's profile, relationships and settings in the
-// database (see db/migrations/0004_profiles_and_relationships.sql and
-// 0006_student_settings.sql). Every function takes the signed-in user's ID,
-// so students only ever read or change their own.
+// database (see db/migrations/0004_profiles_and_relationships.sql,
+// 0006_student_settings.sql and 0007_email_signature.sql). Every function
+// takes the signed-in user's ID, so students only ever read or change their
+// own.
 import "server-only";
 import { getDatabase } from "./db";
 import { EMPTY_PROFILE, type StudentProfile } from "./profile";
@@ -95,5 +96,28 @@ export async function saveEmailRules(userId: string, rules: string[]): Promise<v
        email_rules = excluded.email_rules,
        updated_at = now()`,
     [userId, rules],
+  );
+}
+
+// The signature's HTML from the Settings page, added below every email the
+// student sends. Empty means none.
+export async function getEmailSignature(userId: string): Promise<string> {
+  const { rows } = await getDatabase().query<{ email_signature: string }>(
+    "SELECT email_signature FROM student_settings WHERE user_id = $1",
+    [userId],
+  );
+  return rows[0]?.email_signature ?? "";
+}
+
+// Replaces the signature. Clean it with sanitizeSignatureHtml
+// (lib/email/signature.ts) first.
+export async function saveEmailSignature(userId: string, signature: string): Promise<void> {
+  await getDatabase().query(
+    `INSERT INTO student_settings (user_id, email_signature)
+     VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET
+       email_signature = excluded.email_signature,
+       updated_at = now()`,
+    [userId, signature],
   );
 }

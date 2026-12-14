@@ -1,7 +1,7 @@
 // This file is a Route Handler. When the browser sends a POST request to
 // /api/generate-email, Next.js runs the POST function below on the server.
 
-import { getEmailRules } from "../../../lib/account-data";
+import { getEmailRules, getEmailSignature } from "../../../lib/account-data";
 import { formatEmailRules } from "../../../lib/email-rules";
 import { GeminiError, generateContent, getCandidateText } from "../../../lib/gemini";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
@@ -27,12 +27,18 @@ async function draftEmail(request: Request, userId: string): Promise<Response> {
   }
 
   let rules: string[];
+  let hasSignature: boolean;
   try {
-    rules = await getEmailRules(userId);
+    const [savedRules, signature] = await Promise.all([
+      getEmailRules(userId),
+      getEmailSignature(userId),
+    ]);
+    rules = savedRules;
+    hasSignature = Boolean(signature);
   } catch (error: unknown) {
-    console.error("Could not load the email rules.", error);
+    console.error("Could not load the email rules or signature.", error);
     return Response.json(
-      { error: "Couldn't load your email rules. Please try again." },
+      { error: "Couldn't load your email settings. Please try again." },
       { status: 500 },
     );
   }
@@ -59,6 +65,12 @@ Default style:
 - Mention a specific connection between the student and the professional.
 - Ask for a short chat, not a job.
 - Sound like a student, not a salesperson.${
+    // So the draft doesn't repeat what the signature says.
+    hasSignature
+      ? `
+- End with a short sign-off and the student's name. Their email signature, with any contact details, is added below the email automatically, so don't add a signature block.`
+      : ""
+  }${
     rules.length
       ? `
 

@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { MessageBarProvider } from "../../components/message-bar";
 import Sidebar from "../../components/sidebar";
-import { getEmailRules, getRelationshipList, getStudentProfile } from "../../lib/account-data";
+import {
+  getEmailRules,
+  getEmailSignature,
+  getRelationshipList,
+  getStudentProfile,
+} from "../../lib/account-data";
 import { getSignedInUser } from "../../lib/session";
 import { AccountDataProvider } from "../account-data-provider";
 import { EmailDraftProvider } from "../email-draft-provider";
@@ -13,17 +18,19 @@ import { EmailDraftProvider } from "../email-draft-provider";
 // proxy.ts has already sent visitors without a session cookie to sign in.
 // This checks that the cookie's session is real and hasn't expired.
 //
-// It also reads the student's profile, relationships and email rules, so
-// every page has them without loading. Layouts don't run again when moving
-// between pages; AccountDataProvider keeps them up to date after this.
+// It also reads the student's profile, relationships, email rules and
+// signature, so every page has them without loading. Layouts don't run again
+// when moving between pages; AccountDataProvider keeps them up to date after
+// this.
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await getSignedInUser();
   if (!user) redirect("/sign-in");
 
-  const [profile, relationships, emailRules] = await Promise.all([
+  const [profile, relationships, emailRules, emailSignature] = await Promise.all([
     getStudentProfile(user.id),
     getRelationshipList(user.id),
     getEmailRules(user.id),
+    getEmailSignature(user.id),
   ]);
 
   return (
@@ -35,6 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             initialProfile={profile}
             initialRelationships={relationships}
             initialEmailRules={emailRules}
+            initialEmailSignature={emailSignature}
           >
             <EmailDraftProvider userId={user.id}>{children}</EmailDraftProvider>
           </AccountDataProvider>

@@ -8,6 +8,7 @@ import { useMessageBar } from "../../../components/message-bar";
 import { cleanEmailRule, MAX_EMAIL_RULE_LENGTH, MAX_EMAIL_RULES } from "../../../lib/email-rules";
 import { saveTheme, savedTheme, subscribeToTheme, type Theme } from "../../../lib/theme";
 import { useAccountData } from "../../account-data-provider";
+import EmailSignatureSettings from "./email-signature";
 
 // The saved theme comes from page.tsx, which reads its cookie on the server.
 export default function Settings({ initialTheme }: { initialTheme: Theme }) {
@@ -20,6 +21,7 @@ export default function Settings({ initialTheme }: { initialTheme: Theme }) {
 
       <Appearance initialTheme={initialTheme} />
       <EmailRules />
+      <EmailSignatureSettings />
     </main>
   );
 }

@@ -1,5 +1,6 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { getDatabase } from "../db";
+import type { OutgoingEmail } from "./signature";
 
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo";
@@ -286,11 +287,21 @@ export async function exchangeAuthorizationCode(
   return tokens;
 }
 
+// MIME base64 bodies wrap at 76 characters.
+function encodeMimeBody(text: string): string {
+  return (
+    Buffer.from(text, "utf8")
+      .toString("base64")
+      .match(/.{1,76}/g)
+      ?.join("\r\n") ?? ""
+  );
+}
+
 export async function sendGmailMessage(
   accessToken: string,
   recipientEmail: string,
   subject: string,
-  body: string,
+  email: OutgoingEmail,
 ): Promise<Response> {
   const subjectWords: string[] = [];
   let subjectChunk = "";
@@ -308,19 +319,38 @@ export async function sendGmailMessage(
   if (subjectChunk) {
     subjectWords.push(`=?UTF-8?B?${Buffer.from(subjectChunk, "utf8").toString("base64")}?=`);
   }
-  const mimeBody = Buffer.from(body, "utf8")
-    .toString("base64")
-    .match(/.{1,76}/g)
-    ?.join("\r\n");
-  const message = [
+  const headers = [
     `To: ${recipientEmail}`,
     `Subject: ${subjectWords.join(" ")}`,
     "MIME-Version: 1.0",
+  ];
+  const textPart = [
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
     "",
-    mimeBody ?? "",
-  ].join("\r\n");
+    encodeMimeBody(email.text),
+  ];
+  // With HTML, both versions go in one message and the recipient's email app
+  // shows the one it can, as with every email Gmail sends.
+  const boundary = `nurbo-${randomUUID()}`;
+  const message = (
+    email.html === null
+      ? [...headers, ...textPart]
+      : [
+          ...headers,
+          `Content-Type: multipart/alternative; boundary="${boundary}"`,
+          "",
+          `--${boundary}`,
+          ...textPart,
+          `--${boundary}`,
+          'Content-Type: text/html; charset="UTF-8"',
+          "Content-Transfer-Encoding: base64",
+          "",
+          encodeMimeBody(email.html),
+          `--${boundary}--`,
+          "",
+        ]
+  ).join("\r\n");
   const raw = Buffer.from(message, "utf8").toString("base64url");
 
   return fetch(GOOGLE_GMAIL_SEND_ENDPOINT, {

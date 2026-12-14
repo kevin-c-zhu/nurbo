@@ -28,6 +28,7 @@ Cold outreach for internships and informational interviews usually spans several
 - **Per-student usage limits.** Paid and quota-limited APIs are rate-limited per student over rolling windows. A Postgres advisory lock makes concurrent requests count one at a time, failed requests give their use back, and limited responses include `Retry-After`.
 - **Model fallback.** Gemini calls go through a list of four models. A `429` or `503` moves on to the next one, and if all are busy the list is retried once after 1.5 seconds.
 - **Resume import.** A PDF resume (up to 5 MB) is sent to Gemini, which fills in the Experience field of the student's profile.
+- **Email signatures.** A signature pasted from Gmail into Settings keeps its formatting, links and images, and shows in a Gmail-styled box. It's cleaned against an allowlist of tags, attributes, styles and URL schemes in the browser when pasted and again on the server before it's saved. An email with a signature is sent as HTML with a plain-text copy, laid out with Gmail's own markup: the body, a blank line, then the signature, with no "--" line above it. When a signature will follow, the draft prompt asks for just a sign-off and name, so contact details aren't repeated.
 - **Light and dark themes.** Settings offers System, Light and Dark; System follows the device's setting. In the light theme, text in the foreground, accent, error and status colors has at least 4.5:1 contrast with the background (WCAG AA).
 
 Nurbo never contacts LinkedIn: searches exclude it, LinkedIn pages are never used as sources, and the server refuses to read them. Each search result instead has a link that opens a LinkedIn people search in the student's own browser.
@@ -84,6 +85,7 @@ Nurbo is a single Next.js App Router application deployed on Vercel. The browser
 | Authentication | Better Auth with Google sign-in, sessions stored in Postgres |
 | AI | Gemini API over REST: planning searches, extracting people, reading faculty pages and resumes, drafting and revising |
 | External APIs | Tavily (web search and page extraction), Hunter (email finding), Gmail API (sending) |
+| Email HTML | `sanitize-html` (cleaning signatures), `html-to-text` (their plain-text copies) |
 | Hosting | Vercel |
 
 ## Getting Started
@@ -217,7 +219,7 @@ app/
   account-data-provider.tsx  Syncs profile, relationships and rules with the server
 components/           Sidebar, icons and the message bar
 db/migrations/        Numbered SQL migrations
-lib/                  Auth, database, Gemini and Tavily clients, Gmail, usage limits, relationships, search log and cache, theme
+lib/                  Auth, database, Gemini and Tavily clients, Gmail, email signatures, usage limits, relationships, search log and cache, theme
 scripts/migrate.mts   Migration runner
 proxy.ts              Redirects visitors without a session to /sign-in
 ```

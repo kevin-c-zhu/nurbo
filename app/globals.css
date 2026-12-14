@@ -90,6 +90,25 @@ input:-webkit-autofill {
     @apply rounded-xl border border-foreground/15 bg-foreground/[0.03];
   }
 
+  /* HTML from an email, like a signature pasted from Gmail, shown as Gmail
+     shows it: on white, in Gmail's default font, size and text color. It
+     looks the same in both themes, since emails are read on white. See the
+     base layer below for the browser's own styles inside it. */
+  .email-html {
+    background-color: #fff;
+    color: #222;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: small;
+    line-height: normal;
+    color-scheme: light;
+  }
+
+  /* Gmail's link color. Only real links, since a link whose address was
+     removed when it was cleaned is plain text now. */
+  .email-html a[href] {
+    color: #1155cc;
+  }
+
   .field-label {
     @apply block text-sm font-medium;
   }
@@ -138,5 +157,16 @@ input:-webkit-autofill {
 
   .legal a {
     @apply text-accent underline underline-offset-2 hover:text-accent/80;
+  }
+}
+
+/* Inside .email-html, Tailwind's resets in this layer (no list bullets,
+   no margins, links in the text color, images as blocks) are undone, so the
+   browser's own styles apply, as they do in Gmail. revert-layer, unlike
+   revert, keeps old HTML attributes like <font color> and cellpadding, which
+   Gmail's signature editor uses. Inline styles still apply on top. */
+@layer base {
+  .email-html * {
+    all: revert-layer;
   }
 }

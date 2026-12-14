@@ -1,4 +1,6 @@
+import { getEmailSignature } from "../../../lib/account-data";
 import { getGoogleAccessToken, sendGmailMessage } from "../../../lib/email/google";
+import { composeEmail, type OutgoingEmail } from "../../../lib/email/signature";
 import { getSignedInUser, signInRequired } from "../../../lib/session";
 
 export const runtime = "nodejs";
@@ -64,6 +66,19 @@ export async function POST(request: Request) {
     );
   }
 
+  // The signature is added here, from the saved one, rather than sent by the
+  // page, so it's always the cleaned version from Settings.
+  let outgoing: OutgoingEmail;
+  try {
+    outgoing = composeEmail(email.body, await getEmailSignature(user.id));
+  } catch (error: unknown) {
+    console.error("Could not load the email signature.", error);
+    return Response.json(
+      { error: "Couldn't load your signature. Please try again." },
+      { status: 500 },
+    );
+  }
+
   try {
     // Sends from the signed-in student's own connected Gmail.
     const accessToken = await getGoogleAccessToken(user.id);
@@ -71,7 +86,7 @@ export async function POST(request: Request) {
       accessToken,
       email.recipientEmail,
       email.subject,
-      email.body,
+      outgoing,
     );
 
     if (!response.ok) {

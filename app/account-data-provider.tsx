@@ -1,11 +1,11 @@
 "use client";
 
-// The student's profile, relationships and email rules, saved to their
-// account so they follow the student to any browser and stay private on
-// shared computers. This provider lives in the layout the app's pages share
-// (app/(app)/layout.tsx), which reads them from the database, so the pages
-// have them right away. The API routes it calls are /api/profile,
-// /api/relationships and /api/email-rules.
+// The student's profile, relationships, email rules and signature, saved to
+// their account so they follow the student to any browser and stay private
+// on shared computers. This provider lives in the layout the app's pages
+// share (app/(app)/layout.tsx), which reads them from the database, so the
+// pages have them right away. The API routes it calls are /api/profile,
+// /api/relationships, /api/email-rules and /api/email-signature.
 import {
   createContext,
   useCallback,
@@ -42,6 +42,12 @@ type AccountData = {
   // back to the saved ones. Either way, it throws an Error with a message to
   // show.
   saveEmailRules: (change: (rules: string[]) => string[]) => Promise<void>;
+  // The signature's HTML from the Settings page, added below every email
+  // sent. Empty means none.
+  emailSignature: string;
+  // Saves to the account and returns the signature as saved, cleaned by the
+  // server. Throws an Error with a message to show if it can't.
+  saveEmailSignature: (signature: string) => Promise<string>;
 };
 
 const AccountDataContext = createContext<AccountData | null>(null);
@@ -97,6 +103,28 @@ async function putEmailRules(rules: string[]): Promise<string[]> {
   return (isRecord(data) && readEmailRules(data.rules)) || rules;
 }
 
+// Returns the signature as saved, cleaned by the server.
+async function putEmailSignature(signature: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch("/api/email-signature", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signature }),
+    });
+  } catch {
+    throw new Error(
+      "Couldn't reach Nurbo to save your signature. Check your connection and try again.",
+    );
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok || !isRecord(data) || typeof data.signature !== "string") {
+    throw new Error(readError(data, "Couldn't save your signature. Please try again."));
+  }
+  return data.signature;
+}
+
 // What the browser saved under a key, parsed, or undefined if nothing was
 // saved (or the browser won't say).
 function readBrowserValue(key: string): unknown {
@@ -118,11 +146,13 @@ export function AccountDataProvider({
   initialProfile,
   initialRelationships,
   initialEmailRules,
+  initialEmailSignature,
   children,
 }: {
   initialProfile: StudentProfile;
   initialRelationships: RelationshipList;
   initialEmailRules: string[];
+  initialEmailSignature: string;
   children: ReactNode;
 }) {
   const { showMessage, showError } = useMessageBar();
@@ -143,6 +173,9 @@ export function AccountDataProvider({
   // Each save waits for the one before, so they reach the server in order.
   // Changes can come quickly, like deleting a few rules in a row.
   const emailRuleQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [emailSignature, setEmailSignature] = useState(initialEmailSignature);
+  // Counts signature saves, so a refresh that started before one is ignored.
+  const signatureSavesRef = useRef(0);
 
   const [saver] = useState(() =>
     createRelationshipSaver(initialRelationships, {
@@ -160,6 +193,13 @@ export function AccountDataProvider({
     profileSavesRef.current += 1;
     await putProfile(next);
     setProfile(next);
+  }, []);
+
+  const saveEmailSignature = useCallback(async (next: string) => {
+    signatureSavesRef.current += 1;
+    const saved = await putEmailSignature(next);
+    setEmailSignature(saved);
+    return saved;
   }, []);
 
   const saveEmailRules = useCallback((change: (rules: string[]) => string[]) => {
@@ -226,12 +266,29 @@ export function AccountDataProvider({
       } catch {}
     }
 
+    async function refreshEmailSignature() {
+      const saves = signatureSavesRef.current;
+      try {
+        const response = await fetch("/api/email-signature", { cache: "no-store" });
+        const data: unknown = await response.json();
+        if (
+          response.ok &&
+          isRecord(data) &&
+          typeof data.signature === "string" &&
+          saves === signatureSavesRef.current
+        ) {
+          setEmailSignature(data.signature);
+        }
+      } catch {}
+    }
+
     function refresh() {
       if (Date.now() - lastRefresh < REFRESH_GAP_MS) return;
       lastRefresh = Date.now();
       void saver.refresh();
       void refreshProfile();
       void refreshEmailRules();
+      void refreshEmailSignature();
     }
 
     function handleVisibilityChange() {
@@ -302,8 +359,20 @@ export function AccountDataProvider({
       updateRelationships: saver.update,
       emailRules,
       saveEmailRules,
+      emailSignature,
+      saveEmailSignature,
     }),
-    [profile, profileRevision, saveProfile, relationships, saver, emailRules, saveEmailRules],
+    [
+      profile,
+      profileRevision,
+      saveProfile,
+      relationships,
+      saver,
+      emailRules,
+      saveEmailRules,
+      emailSignature,
+      saveEmailSignature,
+    ],
   );
 
   return <AccountDataContext value={value}>{children}</AccountDataContext>;
