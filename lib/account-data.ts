@@ -1,43 +1,57 @@
 // Reads and saves each student's profile, relationships and settings in the
 // database (see db/migrations/0004_profiles_and_relationships.sql,
-// 0006_student_settings.sql and 0007_email_signature.sql). Every function
-// takes the signed-in user's ID, so students only ever read or change their
-// own.
+// 0006_student_settings.sql, 0007_email_signature.sql and
+// 0008_profile_entries.sql). Every function takes the signed-in user's ID,
+// so students only ever read or change their own.
 import "server-only";
 import { getDatabase } from "./db";
-import { EMPTY_PROFILE, type StudentProfile } from "./profile";
+import { EMPTY_PROFILE, readStudentProfile, type StudentProfile } from "./profile";
 import { readRelationships, type Relationship, type RelationshipList } from "./relationships";
 
 export async function getStudentProfile(userId: string): Promise<StudentProfile> {
-  const { rows } = await getDatabase().query<StudentProfile>(
-    `SELECT name, school, study, year, interests, experience
+  const { rows } = await getDatabase().query<{
+    name: string;
+    hometown: string;
+    looking_for: string;
+    education_entries: unknown;
+    experience_entries: unknown;
+  }>(
+    `SELECT name, hometown, looking_for, education_entries, experience_entries
      FROM student_profiles
      WHERE user_id = $1`,
     [userId],
   );
-  return rows[0] ?? { ...EMPTY_PROFILE };
+  const saved = rows[0];
+  return saved
+    ? readStudentProfile({
+        name: saved.name,
+        hometown: saved.hometown,
+        lookingFor: saved.looking_for,
+        education: saved.education_entries,
+        experience: saved.experience_entries,
+      })
+    : { ...EMPTY_PROFILE };
 }
 
 export async function saveStudentProfile(userId: string, profile: StudentProfile): Promise<void> {
   await getDatabase().query(
-    `INSERT INTO student_profiles (user_id, name, school, study, year, interests, experience)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO student_profiles
+       (user_id, name, hometown, looking_for, education_entries, experience_entries)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)
      ON CONFLICT (user_id) DO UPDATE SET
        name = excluded.name,
-       school = excluded.school,
-       study = excluded.study,
-       year = excluded.year,
-       interests = excluded.interests,
-       experience = excluded.experience,
+       hometown = excluded.hometown,
+       looking_for = excluded.looking_for,
+       education_entries = excluded.education_entries,
+       experience_entries = excluded.experience_entries,
        updated_at = now()`,
     [
       userId,
       profile.name,
-      profile.school,
-      profile.study,
-      profile.year,
-      profile.interests,
-      profile.experience,
+      profile.hometown,
+      profile.lookingFor,
+      JSON.stringify(profile.education),
+      JSON.stringify(profile.experience),
     ],
   );
 }

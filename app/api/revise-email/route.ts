@@ -13,7 +13,8 @@ import { withUsageLimit } from "../../../lib/usage-limits";
 const MAX_REQUEST_LENGTH = 500;
 const MAX_SUBJECT_LENGTH = 255;
 const MAX_BODY_LENGTH = 6000;
-const MAX_DETAILS_LENGTH = 4000;
+// Room for a full profile, now that experience keeps each role's bullet points.
+const MAX_DETAILS_LENGTH = 8000;
 
 export async function POST(request: Request) {
   const user = await getSignedInUser();

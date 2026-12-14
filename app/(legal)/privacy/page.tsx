@@ -31,14 +31,15 @@ export default function PrivacyPage() {
           profile picture. The sign-in tokens Google gives Nurbo are stored encrypted.
         </li>
         <li>
-          <strong>What you enter:</strong> your profile (name, school, majors and minors,
-          graduation year, career interests and experience), the email rules and email signature
-          you add in Settings, your Relationships list, and what you type into the people finder
-          and the email composer.
+          <strong>What you enter:</strong> your profile (name, hometown, what you&apos;re looking
+          for, and your education and experience, such as schools, degrees, majors and minors,
+          activities, roles and the years of each), the email rules and email signature you add in
+          Settings, your Relationships list, and what you type into the people finder and the
+          email composer.
         </li>
         <li>
-          <strong>Resumes you upload:</strong> read once to fill in your Experience field. Nurbo
-          doesn&apos;t keep the file.
+          <strong>Resumes you upload:</strong> read once to fill in your Education and Experience,
+          and your name if you haven&apos;t entered one. Nurbo doesn&apos;t keep the file.
         </li>
         <li>
           <strong>Information about the professionals you look up:</strong> names, roles,
