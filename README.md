@@ -213,10 +213,10 @@ npm run build
 
 ```text
 app/
-  (app)/              Signed-in pages sharing the sidebar: Email, Relationships, Profile, Settings
+  (app)/              Signed-in pages sharing the sidebar: Email (/email), Relationships, Profile, Settings
+  (home)/             Home page (/): headline, Google sign-in and an animated demo; sends signed-in students to /email
   (legal)/            Privacy Policy and Terms of Service, open without signing in
   api/                Route Handlers for search, drafting, Gmail OAuth and sending, and account data
-  sign-in/            Home page for signed-out visitors: headline, Google sign-in and an animated demo
   people-finder.tsx   The people search chat
   email-composer.tsx  Drafting, revision and sending
   email-preview.tsx   The Preview popup, styled like Outlook on the web
@@ -225,7 +225,7 @@ components/           Sidebar, icons and the message bar
 db/migrations/        Numbered SQL migrations
 lib/                  Auth, database, Gemini and Tavily clients, Gmail, email signatures, usage limits, relationships, search log and cache, theme
 scripts/migrate.mts   Migration runner
-proxy.ts              Redirects visitors without a session to /sign-in
+proxy.ts              Redirects visitors without a session to the home page
 ```
 
 ## Limitations

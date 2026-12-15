@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
+  // The home page (/) used to be at /sign-in. Old links and bookmarks keep
+  // working.
+  redirects() {
+    return [{ source: "/sign-in", destination: "/", permanent: true }];
+  },
   images: {
     // Google profile pictures, shown in the sidebar after sign-in.
     remotePatterns: [new URL("https://lh3.googleusercontent.com/**")],

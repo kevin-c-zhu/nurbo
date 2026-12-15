@@ -34,10 +34,10 @@ export const auth = betterAuth({
     encryptOAuthTokens: true,
   },
   // Sends errors that happen before Better Auth knows where to send the
-  // student (for example, an expired sign-in attempt) back to the sign-in page
+  // student (for example, an expired sign-in attempt) back to the home page
   // instead of Better Auth's own error page.
   onAPIError: {
-    errorURL: "/sign-in",
+    errorURL: "/",
   },
   // Lets the sign-in and sign-out server actions (app/auth-actions.ts) set
   // cookies. Better Auth asks for this plugin to be last.

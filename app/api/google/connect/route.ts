@@ -4,8 +4,9 @@ import { getSignedInUser } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 
-function redirectToHome(request: Request, result: string): Response {
-  const url = new URL("/", request.url);
+// Back to the Email page, where Connect Gmail is, with the result.
+function redirectToEmailPage(request: Request, result: string): Response {
+  const url = new URL("/email", request.url);
   url.searchParams.set("google", result);
   return Response.redirect(url, 303);
 }
@@ -14,12 +15,12 @@ export async function GET(request: Request) {
   // The connection is saved under whoever is signed in when Google sends the
   // student back (see ../callback), so they need to be signed in to start.
   if (!(await getSignedInUser())) {
-    return Response.redirect(new URL("/sign-in", request.url), 303);
+    return Response.redirect(new URL("/", request.url), 303);
   }
 
   const config = getGoogleConfig();
   if (!config || !hasEncryptionKey()) {
-    return redirectToHome(request, "error");
+    return redirectToEmailPage(request, "error");
   }
 
   const state = randomBytes(32).toString("base64url");

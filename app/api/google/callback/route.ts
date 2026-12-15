@@ -14,8 +14,9 @@ function readCookie(request: Request, name: string): string | null {
   return cookie ? cookie.trim().slice(name.length + 1) : null;
 }
 
-function redirectHome(request: Request, result: "connected" | "error"): Response {
-  const url = new URL("/", request.url);
+// Back to the Email page, where Connect Gmail is, with the result.
+function redirectToEmailPage(request: Request, result: "connected" | "error"): Response {
+  const url = new URL("/email", request.url);
   url.searchParams.set("google", result);
   const response = new Response(null, {
     status: 303,
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
     state !== readCookie(request, "nurbo-google-state") ||
     !codeVerifier
   ) {
-    return redirectHome(request, "error");
+    return redirectToEmailPage(request, "error");
   }
 
   // The Gmail account is connected to the Nurbo account signed in in
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   // the one that clicked Connect.
   const user = await getSignedInUser();
   if (!user) {
-    return redirectHome(request, "error");
+    return redirectToEmailPage(request, "error");
   }
 
   try {
@@ -69,9 +70,9 @@ export async function GET(request: Request) {
       refreshToken: tokens.refresh_token!,
       expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
     });
-    return redirectHome(request, "connected");
+    return redirectToEmailPage(request, "connected");
   } catch (error: unknown) {
     console.error("Google account connection failed.", error);
-    return redirectHome(request, "error");
+    return redirectToEmailPage(request, "error");
   }
 }

@@ -1,10 +1,13 @@
-import EmailComposer from "../email-composer";
+import EmailComposer from "../../email-composer";
 
+// The Email page, at /email. Signed-in students who open the home page (/) are
+// sent here.
+//
 // On wide screens the page is exactly the window's height and the composer's
 // box fills what's left under the heading, so everything fits without
 // scrolling. Below the minimum height (short windows) it scrolls instead of
 // squeezing the chat.
-export default function Home() {
+export default function EmailPage() {
   return (
     <main className="page flex flex-col xl:h-dvh xl:min-h-[44rem] xl:pb-8">
       <header className="shrink-0">

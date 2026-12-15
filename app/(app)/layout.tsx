@@ -13,7 +13,8 @@ import { AccountDataProvider } from "../account-data-provider";
 import { EmailDraftProvider } from "../email-draft-provider";
 
 // The pages in this (app) group share the sidebar. The group's name isn't part
-// of their URLs. The sign-in page is outside the group, so it has no sidebar.
+// of their URLs. The home page, where students sign in, is outside the group,
+// so it has no sidebar.
 //
 // proxy.ts has already sent visitors without a session cookie to sign in.
 // This checks that the cookie's session is real and hasn't expired.
@@ -24,7 +25,7 @@ import { EmailDraftProvider } from "../email-draft-provider";
 // this.
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await getSignedInUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect("/");
 
   const [profile, relationships, emailRules, emailSignature] = await Promise.all([
     getStudentProfile(user.id),

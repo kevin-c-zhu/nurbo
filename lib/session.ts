@@ -30,18 +30,3 @@ export function signInRequired(): Response {
     { status: 401, headers: { "Cache-Control": "no-store" } },
   );
 }
-
-// The sign-in page's ?next= value says where to go after signing in. Anyone
-// can write that link, so only paths on this site are used; anything else,
-// like "https://example.com" or "//example.com", goes to the Email page.
-export function safeNextPath(value: unknown): string {
-  if (typeof value !== "string" || !value.startsWith("/")) return "/";
-  const base = "https://nurbo.invalid";
-  try {
-    const url = new URL(value, base);
-    if (url.origin !== base || url.pathname.startsWith("/sign-in")) return "/";
-    return url.pathname + url.search + url.hash;
-  } catch {
-    return "/";
-  }
-}

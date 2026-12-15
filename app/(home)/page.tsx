@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MailIcon, SearchIcon, SendIcon, UsersIcon } from "../../components/icons";
-import { getSignedInUser, safeNextPath } from "../../lib/session";
+import { getSignedInUser } from "../../lib/session";
 import { signInWithGoogle } from "../auth-actions";
 import GoogleSignInButton from "./google-sign-in-button";
 import HeroDemo from "./hero-demo";
@@ -29,16 +29,16 @@ const steps = [
   },
 ];
 
-// The home page for visitors who aren't signed in (see proxy.ts), and where
-// they sign in. Outside the (app) group, so it shows without the sidebar: the
-// headline and sign-in on the left, a demo of a search on the right (see
-// ./hero-demo.tsx), and how it works underneath.
-export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next: nextParam, error } = await searchParams;
-  const next = safeNextPath(nextParam);
+// The home page, at /, and where students sign in. proxy.ts sends visitors
+// without a session here from any other page. Outside the (app) group, so it shows without the sidebar:
+// the headline and sign-in on the left, a demo of a search on the right (see
+// ./hero-demo.tsx), and how it works underneath. /sign-in, its old address,
+// redirects here (see next.config.ts).
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const { error } = await searchParams;
 
-  // Students who are already signed in go straight on.
-  if (await getSignedInUser()) redirect(next);
+  // Students who are already signed in go straight to the Email page.
+  if (await getSignedInUser()) redirect("/email");
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
@@ -75,7 +75,6 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
                 </p>
               ) : null}
               <form action={signInWithGoogle}>
-                <input type="hidden" name="next" value={next} />
                 <GoogleSignInButton />
               </form>
             </div>

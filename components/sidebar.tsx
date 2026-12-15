@@ -10,7 +10,7 @@ import { MailIcon, SendIcon, SettingsIcon, SignOutIcon, UserIcon, UsersIcon } fr
 // On phones the links share one row, which has no room for a fourth, so
 // Settings is a gear beside Sign out there instead (see below).
 const navLinks = [
-  { href: "/", label: "Email", Icon: MailIcon },
+  { href: "/email", label: "Email", Icon: MailIcon },
   { href: "/relationships", label: "Relationships", Icon: UsersIcon },
   { href: "/profile", label: "Profile", Icon: UserIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon, wideScreensOnly: true },
@@ -28,7 +28,7 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
   return (
     <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-foreground/10 bg-foreground/[0.02] px-4 py-3 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-3 md:py-5">
       <Link
-        href="/"
+        href="/email"
         className="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-ink">
@@ -105,7 +105,7 @@ export default function Sidebar({ user }: { user: SignedInUser }) {
         </form>
       </div>
 
-      {/* Wide screens only; on phones they're linked from the sign-in page. */}
+      {/* Wide screens only; on phones they're linked from the home page. */}
       <div className="hidden gap-3 px-2 pt-3 text-xs text-foreground/45 md:flex">
         <Link href="/privacy" className="hover:text-foreground">
           Privacy

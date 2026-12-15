@@ -9,8 +9,8 @@ import { CONTACT_EMAIL } from "./details";
 // signing in. Google's sign-in screen links to both.
 //
 // The back arrow returns to the page the student came from (see
-// back-link.tsx). The logo goes to "/": the Email page for signed-in
-// students, and the sign-in page (via proxy.ts) for everyone else. On wide
+// back-link.tsx). The logo goes to the home page, which sends signed-in
+// students on to the Email page. On wide
 // screens the arrow hangs in the left margin, so the logo lines up with the
 // text; on phones there's no margin, so it sits beside the logo.
 export default function LegalLayout({ children }: { children: ReactNode }) {

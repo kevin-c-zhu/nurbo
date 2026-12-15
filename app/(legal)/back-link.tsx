@@ -11,9 +11,8 @@ type WindowWithNavigation = Window & { navigation?: { canGoBack: boolean } };
 
 // The back arrow on the Privacy Policy and Terms of Service. When the page
 // before this one in the tab is part of Nurbo, like Settings, it goes back
-// there, the same as the browser's back button. Otherwise it's a link to "/":
-// the Email page for signed-in students, and the sign-in page (via proxy.ts)
-// for everyone else. That covers opening the page from Google's sign-in
+// there, the same as the browser's back button. Otherwise it's a link to the
+// home page, which sends signed-in students on to the Email page. That covers opening the page from Google's sign-in
 // screen, in a new tab, or in a browser without the Navigation API.
 export default function BackLink({ className }: { className: string }) {
   const router = useRouter();
