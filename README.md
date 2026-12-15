@@ -216,7 +216,7 @@ app/
   (app)/              Signed-in pages sharing the sidebar: Email, Relationships, Profile, Settings
   (legal)/            Privacy Policy and Terms of Service, open without signing in
   api/                Route Handlers for search, drafting, Gmail OAuth and sending, and account data
-  sign-in/            Google sign-in page
+  sign-in/            Home page for signed-out visitors: headline, Google sign-in and an animated demo
   people-finder.tsx   The people search chat
   email-composer.tsx  Drafting, revision and sending
   email-preview.tsx   The Preview popup, styled like Outlook on the web
