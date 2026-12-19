@@ -8,7 +8,9 @@ export const metadata: Metadata = {
 
 // Keep this in step with what the code does: what's stored (lib/account-data.ts,
 // lib/email/google.ts, lib/usage-limits.ts, the session table) and what's sent
-// to Gemini, Tavily and Hunter (app/api).
+// to Gemini, Tavily and Hunter (app/api). Google's app verification requires the
+// "Who we share Google user data with" section to name everyone who receives it,
+// so update that section before sending any Google account data somewhere new.
 export default function PrivacyPage() {
   const email = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
@@ -28,7 +30,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>From your Google account when you sign in:</strong> your name, email address and
-          profile picture. The sign-in tokens Google gives Nurbo are stored encrypted.
+          profile picture. The access tokens Google gives Nurbo are stored encrypted.
         </li>
         <li>
           <strong>What you enter:</strong> your profile (name, hometown, what you&apos;re looking
@@ -102,8 +104,10 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        These services handle the information under their own terms and privacy policies, which
-        may allow them to use it to improve their services.
+        These services handle the information under their own terms and privacy policies. Those of
+        Google Gemini, Tavily and Hunter may allow them to use what they receive to improve their
+        services, but Nurbo doesn&apos;t send those three any Google user data. See{" "}
+        <a href="#google-data-sharing">Who we share Google user data with</a>.
       </p>
 
       <h2>Google user data</h2>
@@ -129,6 +133,42 @@ export default function PrivacyPage() {
           or the law requires it.
         </li>
       </ul>
+
+      <h2 id="google-data-sharing">Who we share Google user data with</h2>
+      <p>
+        Google user data is the information Nurbo receives from your Google account: your name,
+        email address, profile picture and Google account ID, and the tokens that let Nurbo sign
+        you in and send email from your Gmail. We share, transfer or disclose it only to:
+      </p>
+      <ul>
+        <li>
+          <strong>Neon</strong>, our database provider, which stores all of it so that Nurbo can
+          keep your account and Gmail connection.
+        </li>
+        <li>
+          <strong>Vercel</strong>, our hosting provider, whose servers run Nurbo, so the data
+          passes through them when you sign in, use Nurbo or send an email.
+        </li>
+        <li>
+          <strong>Google</strong>, which receives the tokens back when Nurbo sends an email you
+          chose to send, renews your Gmail connection or disconnects it.
+        </li>
+        <li>
+          <strong>The people you email</strong>, who see your Gmail address, and the name on your
+          Gmail account, as the sender of the emails you choose to send.
+        </li>
+        <li>
+          <strong>Authorities</strong>, such as a court or government agency, only if the law
+          requires it.
+        </li>
+      </ul>
+      <p>
+        We don&apos;t share, transfer or disclose Google user data to anyone else, or for any
+        other purpose. Nurbo doesn&apos;t send it to Google Gemini, Tavily or Hunter. Those
+        services receive only what you type, save or upload in Nurbo and information from public
+        web pages, as described above. If you type your name or email address into Nurbo yourself,
+        such as in your profile, it&apos;s handled as information you entered.
+      </p>
 
       <h2>How long we keep it</h2>
       <p>
@@ -159,7 +199,7 @@ export default function PrivacyPage() {
 
       <h2>Security</h2>
       <p>
-        Nurbo uses encrypted connections, stores Google tokens encrypted, and lets each account
+        Nurbo uses encrypted connections, stores Google access tokens encrypted, and lets each account
         see only its own information. No system is perfectly secure, so we can&apos;t guarantee
         your information will never be accessed without permission.
       </p>
