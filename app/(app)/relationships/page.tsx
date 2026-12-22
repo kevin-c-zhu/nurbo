@@ -50,10 +50,10 @@ const statusStyles: Record<RelationshipStatus, { dot: string; text: string }> = 
   // A hollow dot: picked, but not emailed yet.
   target: { dot: "border border-foreground/50", text: "text-foreground/60" },
   contacted: { dot: "bg-foreground/45", text: "text-foreground/75" },
-  met: { dot: "bg-status-met", text: "text-status-met" },
-  warm: { dot: "bg-status-warm", text: "text-status-warm" },
-  strong: { dot: "bg-accent", text: "text-accent" },
-  close: { dot: "bg-status-close", text: "text-status-close" },
+  met: { dot: "bg-status-met-dot", text: "text-status-met" },
+  warm: { dot: "bg-status-warm-dot", text: "text-status-warm" },
+  strong: { dot: "bg-status-strong-dot", text: "text-status-strong" },
+  close: { dot: "bg-status-close-dot", text: "text-status-close" },
 };
 
 // Higher is more connected; rows without a status rank below all of them.

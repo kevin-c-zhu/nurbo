@@ -26,24 +26,42 @@
   --foreground: #c5d5c2;
   --accent: var(--brand);
   --danger: var(--color-red-400);
-  /* Relationship statuses past Contacted (app/(app)/relationships). */
-  --status-met: var(--color-sky-300);
-  --status-warm: var(--color-amber-300);
-  --status-close: var(--color-violet-300);
+  /* Relationship statuses past Sent (app/(app)/relationships and the home
+     page's demo). From Met to Close each one is more vivid than the last and
+     a step further from blue toward green, so the color shows how close the
+     connection is: Met is a quiet blue and Close the brightest green. Each
+     status's dot is its text color here; the light theme sets its own. */
+  --status-met: oklch(70% 0.09 258);
+  --status-warm: var(--color-sky-300);
+  --status-strong: oklch(80% 0.12 182);
+  --status-close: var(--color-green-400);
+  --status-met-dot: var(--status-met);
+  --status-warm-dot: var(--status-warm);
+  --status-strong-dot: var(--status-strong);
+  --status-close-dot: var(--status-close);
   color-scheme: dark;
 
   /* Text in every color here, including the accent, has at least 4.5:1
      contrast with the background, the WCAG AA minimum. Text is nearly black
      because hints fade it to 60%, which loses contrast faster on light
-     backgrounds. */
+     backgrounds. Text that dark can't be very vivid, teal least of all, so
+     the status labels stay deep enough to read and the dots carry the
+     progression instead, from a pale gray-blue for Met to a vivid green for
+     Close. The dots are decoration beside a label that names the status, so
+     they're lighter than text could be. */
   @variant light {
     --background: #f5faf5;
     --foreground: #0c140e;
     --accent: #237321;
     --danger: var(--color-red-700);
-    --status-met: var(--color-sky-700);
-    --status-warm: var(--color-amber-700);
-    --status-close: var(--color-violet-700);
+    --status-met: oklch(52% 0.05 260);
+    --status-warm: var(--color-sky-700);
+    --status-strong: var(--color-teal-700);
+    --status-close: var(--color-green-700);
+    --status-met-dot: oklch(70% 0.04 257);
+    --status-warm-dot: oklch(72% 0.11 236);
+    --status-strong-dot: var(--color-teal-500);
+    --status-close-dot: var(--color-green-500);
     color-scheme: light;
   }
 }
@@ -57,7 +75,12 @@
   --color-danger: var(--danger);
   --color-status-met: var(--status-met);
   --color-status-warm: var(--status-warm);
+  --color-status-strong: var(--status-strong);
   --color-status-close: var(--status-close);
+  --color-status-met-dot: var(--status-met-dot);
+  --color-status-warm-dot: var(--status-warm-dot);
+  --color-status-strong-dot: var(--status-strong-dot);
+  --color-status-close-dot: var(--status-close-dot);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

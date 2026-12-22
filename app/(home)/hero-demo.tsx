@@ -165,10 +165,10 @@ const STATUS_STYLES: Record<string, { dot: string; text: string }> = {
   // A hollow dot: picked, but not emailed yet.
   Target: { dot: "border border-foreground/50", text: "text-foreground/60" },
   Sent: { dot: "bg-foreground/45", text: "text-foreground/75" },
-  Met: { dot: "bg-status-met", text: "text-status-met" },
-  Warm: { dot: "bg-status-warm", text: "text-status-warm" },
-  Strong: { dot: "bg-accent", text: "text-accent" },
-  Close: { dot: "bg-status-close", text: "text-status-close" },
+  Met: { dot: "bg-status-met-dot", text: "text-status-met" },
+  Warm: { dot: "bg-status-warm-dot", text: "text-status-warm" },
+  Strong: { dot: "bg-status-strong-dot", text: "text-status-strong" },
+  Close: { dot: "bg-status-close-dot", text: "text-status-close" },
 };
 
 // What the window's title bar says on each page of the demo.
