@@ -202,6 +202,12 @@ export default function RelationshipsPage() {
     setSearch({ input: search.input, query, shownIds: matches.map((row) => row.id) });
   }
 
+  // Typing changes only the box, so the last results stay until Enter. Emptying
+  // the box shows everyone right away, since there's no search left to run.
+  function editSearch(input: string) {
+    setSearch((current) => (input.trim() ? { ...current, input } : { ...NO_SEARCH, input }));
+  }
+
   // Exports only the people on screen, so a search can export a group.
   function exportCsv() {
     if (visibleRows.length === 0) return;
@@ -379,7 +385,7 @@ export default function RelationshipsPage() {
         <SearchBox
           value={search.input}
           canClear={Boolean(search.input || shownIds)}
-          onChange={(input) => setSearch((current) => ({ ...current, input }))}
+          onChange={editSearch}
           onSearch={runSearch}
           onClear={() => setSearch(NO_SEARCH)}
         />
