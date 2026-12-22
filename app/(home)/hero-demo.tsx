@@ -12,7 +12,7 @@
 // Everything in it is invented: the people, firms and emails, all puns.
 // The mail window is a plain one, not a copy of Gmail's. When the real
 // pages change, update these copies to match (see app/people-finder.tsx,
-// app/email-composer.tsx and app/(app)/relationships/page.tsx).
+// app/email-composer.tsx and app/(app)/relationships/relationships.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CheckIcon,
@@ -160,7 +160,7 @@ const EARLIER: {
   },
 ];
 
-// The Relationships status colors (see app/(app)/relationships/page.tsx).
+// The Relationships status colors (see app/(app)/relationships/relationships.tsx).
 const STATUS_STYLES: Record<string, { dot: string; text: string }> = {
   // A hollow dot: picked, but not emailed yet.
   Target: { dot: "border border-foreground/50", text: "text-foreground/60" },

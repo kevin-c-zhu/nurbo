@@ -85,6 +85,14 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Always leaves room for the page's scrollbar, so the layout doesn't shift
+   sideways when a page, or a page of the Relationships table, becomes tall
+   enough to scroll. It only matters where scrollbars take up space, as on a
+   Mac with a mouse connected or scroll bars set to always show. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
