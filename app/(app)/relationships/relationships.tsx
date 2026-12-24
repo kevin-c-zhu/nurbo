@@ -107,9 +107,17 @@ type Search = {
 
 const NO_SEARCH: Search = { input: "", query: "", shownIds: null };
 
-// Kept outside the page so a search is still applied after visiting another
-// page and coming back. A full reload clears it, like the Email page.
+// Kept outside the page so a search, and the Flagged filter, are still applied
+// after visiting another page and coming back. A full reload clears them, like
+// the Email page.
 let savedSearch = NO_SEARCH;
+let savedFlaggedIds: string[] | null = null;
+
+// Whether a row passes the search and the Flagged filter. Each is a list of
+// the rows it showed when applied, or null when it's off.
+function isShown(row: Relationship, shownIds: string[] | null, flaggedIds: string[] | null) {
+  return (!shownIds || shownIds.includes(row.id)) && (!flaggedIds || flaggedIds.includes(row.id));
+}
 
 function countPeople(count: number): string {
   return `${count} ${count === 1 ? "person" : "people"}`;
@@ -205,16 +213,29 @@ export default function Relationships({
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const { showMessage, showError, hideMessage, hideError } = useMessageBar();
   const [search, setSearch] = useState(() => savedSearch);
+  // The Flagged filter: the people who were flagged when it was turned on, plus
+  // people added since, or null when it's off. Like a search, it keeps the
+  // list it showed, so someone whose status or date is changed while it's on
+  // doesn't vanish mid-edit. Dismissing a flag does take them off it (see
+  // dismissFlag).
+  const [flaggedIds, setFlaggedIds] = useState(() => savedFlaggedIds);
 
   useEffect(() => {
     savedSearch = search;
   }, [search]);
 
+  useEffect(() => {
+    savedFlaggedIds = flaggedIds;
+  }, [flaggedIds]);
+
   const shownIds = search.shownIds;
+  const isFiltered = Boolean(shownIds || flaggedIds);
   const visibleRows = useMemo(
-    () => (shownIds ? rows.filter((row) => shownIds.includes(row.id)) : rows),
-    [rows, shownIds],
+    () => rows.filter((row) => isShown(row, shownIds, flaggedIds)),
+    [rows, shownIds, flaggedIds],
   );
+  // Everyone flagged right now, on every page, whatever is shown.
+  const flaggedCount = rows.filter((row) => relationshipFlag(row, today)).length;
 
   // The table shows one page of visibleRows.
   const [pageSize, setPageSize] = useState(() => latestPageSize() ?? initialPageSize);
@@ -280,8 +301,17 @@ export default function Relationships({
     setSearch(NO_SEARCH);
   }
 
-  // Exports everyone the search matches, on every page, so a search can export
-  // a group.
+  // Shows only the people flagged now, or everyone again. It combines with a
+  // search, which then only finds flagged people.
+  function toggleFlagged() {
+    goToPage(0);
+    setFlaggedIds(
+      flaggedIds ? null : rows.filter((row) => relationshipFlag(row, today)).map((row) => row.id),
+    );
+  }
+
+  // Exports everyone the search and the Flagged filter show, on every page, so
+  // they can export a group.
   function exportCsv() {
     if (visibleRows.length === 0) return;
     downloadFile(
@@ -320,9 +350,10 @@ export default function Relationships({
 
   function finishImport({ fileName, relationships }: PendingImport, mode: "add" | "replace") {
     setPendingImport(null);
-    // Clear any search and show the first imported person's page, so the
-    // imported people can be seen.
+    // Clear any search or filter and show the first imported person's page, so
+    // the imported people can be seen.
     setSearch(NO_SEARCH);
+    setFlaggedIds(null);
     goToPage(mode === "add" ? pageOf(rows.length) : 0);
     updateRelationships((current) =>
       mode === "add" ? [...current, ...relationships] : relationships,
@@ -343,18 +374,19 @@ export default function Relationships({
     const row = createRelationship();
     setPage(pageOf(visibleRows.length));
     setFocusRowId(row.id);
-    showDuringSearch(row.id);
+    keepShown(row.id);
     updateRelationships((current) => [...current, row]);
   }
 
-  // Keeps a person on screen while a search is applied, even if they don't
-  // match it.
-  function showDuringSearch(id: string) {
+  // Keeps a person on screen while a search or the Flagged filter is applied,
+  // even if they don't match it.
+  function keepShown(id: string) {
     setSearch((current) =>
       current.shownIds && !current.shownIds.includes(id)
         ? { ...current, shownIds: [...current.shownIds, id] }
         : current,
     );
+    setFlaggedIds((current) => (current && !current.includes(id) ? [...current, id] : current));
   }
 
   function updateRow(id: string, field: RelationshipField, value: string) {
@@ -363,19 +395,19 @@ export default function Relationships({
     );
   }
 
-  // Sort and Reverse only reorder the people the search matches, on every page
-  // (everyone, when there's no search). They go back into the same positions,
-  // so rows hidden by a search stay exactly where they were. Like sorting in a
-  // spreadsheet, the table stays on the same page, even if it was showing a
-  // new person's page: it doesn't follow them to where they're sorted.
+  // Sort and Reverse only reorder the people the search and the Flagged filter
+  // show, on every page (everyone, when neither is on). They go back into the
+  // same positions, so hidden rows stay exactly where they were. Like sorting
+  // in a spreadsheet, the table stays on the same page, even if it was showing
+  // a new person's page: it doesn't follow them to where they're sorted.
   function reorderShown(reorder: (rows: Relationship[]) => Relationship[]) {
     goToPage(currentPage);
     updateRelationships((current) => {
-      if (!shownIds) return reorder(current);
-      const isShown = (row: Relationship) => shownIds.includes(row.id);
-      const reordered = reorder(current.filter(isShown));
+      if (!isFiltered) return reorder(current);
+      const shown = (row: Relationship) => isShown(row, shownIds, flaggedIds);
+      const reordered = reorder(current.filter(shown));
       let next = 0;
-      return current.map((row) => (isShown(row) ? reordered[next++] : row));
+      return current.map((row) => (shown(row) ? reordered[next++] : row));
     });
   }
 
@@ -420,19 +452,27 @@ export default function Relationships({
         : current.toSpliced(Math.min(index, current.length), 0, row),
     );
     hideMessage();
-    showDuringSearch(row.id);
+    keepShown(row.id);
     setFocusRowId(row.id);
   }
 
   // Hides the flag until Last contacted changes (see relationshipFlag), with an
-  // Undo bar, since the flag is small and easy to click by mistake.
+  // Undo bar, since the flag is small and easy to click by mistake. With the
+  // Flagged filter on, the person also leaves the list, like a finished task,
+  // and Undo brings them back.
   function dismissFlag(row: Relationship) {
     const previous = row.flagDismissedFor;
     updateRow(row.id, "flagDismissedFor", row.lastContacted);
+    if (flaggedIds) {
+      // Stays on this page, even if it was showing a new person's page.
+      goToPage(currentPage);
+      setFlaggedIds((current) => current && current.filter((id) => id !== row.id));
+    }
     showMessage(`Dismissed the flag for ${row.name.trim() || "an unnamed person"}.`, {
       label: "Undo",
       onClick: () => {
         updateRow(row.id, "flagDismissedFor", previous);
+        keepShown(row.id);
         hideMessage();
       },
     });
@@ -450,14 +490,14 @@ export default function Relationships({
         <div className="flex items-center gap-4">
           {rows.length > 0 ? (
             <p className="text-sm text-foreground/60 tabular-nums">
-              {shownIds ? `${visibleRows.length} of ` : ""}
+              {isFiltered ? `${visibleRows.length} of ` : ""}
               {countPeople(rows.length)}
             </p>
           ) : null}
           <div className="flex items-center gap-2">
             <FileMenu
               exportCount={visibleRows.length}
-              isFiltered={Boolean(shownIds)}
+              isFiltered={isFiltered}
               onImport={(file) => void importCsv(file)}
               onExport={exportCsv}
             />
@@ -487,6 +527,7 @@ export default function Relationships({
           onClear={clearSearch}
         />
         <SortMenu disabled={rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
+        <FlaggedToggle isOn={Boolean(flaggedIds)} count={flaggedCount} onToggle={toggleFlagged} />
         {rows.length > 0 ? (
           <div className="ml-auto">
             <Pagination
@@ -572,10 +613,22 @@ export default function Relationships({
               is going.
             </p>
           </div>
-        ) : visibleRows.length === 0 ? (
+        ) : visibleRows.length === 0 && shownIds ? (
           <div className="px-6 py-14 text-center">
-            <p className="text-sm font-semibold">No matches for &ldquo;{search.query}&rdquo;</p>
-            <p className="field-hint">Try a different search, or clear it to see everyone.</p>
+            <p className="text-sm font-semibold">
+              {`${flaggedIds ? "No flagged people match" : "No matches for"} “${search.query}”`}
+            </p>
+            <p className="field-hint">
+              {flaggedIds
+                ? "Try a different search, or clear it to see everyone flagged."
+                : "Try a different search, or clear it to see everyone."}
+            </p>
+          </div>
+        ) : visibleRows.length === 0 ? (
+          // Everyone the Flagged filter showed has been dismissed or removed.
+          <div className="px-6 py-14 text-center">
+            <p className="text-sm font-semibold">No flagged people left</p>
+            <p className="field-hint">Turn off Flagged to see everyone.</p>
           </div>
         ) : null}
       </div>
@@ -677,7 +730,8 @@ function SearchBox({
         event.preventDefault();
         onSearch();
       }}
-      className="relative max-w-64 min-w-0 flex-1 basis-48"
+      // On phones it gets the first line, so Sort and Flagged share the next.
+      className="relative max-w-64 min-w-0 flex-1 basis-48 max-sm:max-w-none max-sm:basis-full"
     >
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground/40" />
       <input
@@ -704,6 +758,36 @@ function SearchBox({
         </button>
       ) : null}
     </form>
+  );
+}
+
+// Shows only flagged people. Its count is everyone flagged, so flags on other
+// pages aren't missed while it's off. With no one flagged it stays, turned off,
+// rather than coming and going; once on, it can always be turned off.
+function FlaggedToggle({
+  isOn,
+  count,
+  onToggle,
+}: {
+  isOn: boolean;
+  count: number;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={!isOn && count === 0}
+      aria-pressed={isOn}
+      title={isOn ? "Show everyone" : "Show only flagged people"}
+      className={`btn btn-secondary px-3 py-1.5 text-xs ${
+        isOn ? "border-flag/50 bg-flag/10 text-flag hover:border-flag/70 hover:bg-flag/15" : ""
+      }`}
+    >
+      <FlagIcon filled={isOn} className={`size-3.5 ${isOn ? "" : "text-flag"}`} />
+      Flagged
+      <span className={`tabular-nums ${isOn ? "" : "text-foreground/50"}`}>{count}</span>
+    </button>
   );
 }
 
@@ -738,7 +822,9 @@ function SortMenu({
       </button>
 
       {isOpen ? (
-        <div id="sort-options" className={`${menuClass} w-48`}>
+        // On phones Sort starts its line (see SearchBox), so the menu opens to
+        // the right instead of off the left edge of the screen.
+        <div id="sort-options" className={`${menuClass} w-48 max-sm:right-auto max-sm:left-0`}>
           <div className="flex items-center justify-between gap-2 pt-0.5 pb-1 pl-2.5">
             <p className="text-xs font-medium text-foreground/50">Sort by</p>
             {/* Flips the list's current order. */}
