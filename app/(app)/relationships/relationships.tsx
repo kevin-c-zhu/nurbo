@@ -14,6 +14,7 @@ import {
   type RelationshipFlag,
   type RelationshipStatus,
 } from "../../../lib/relationships";
+import { hasFlags } from "../../../lib/flag-settings";
 import { relationshipsFromCsv, relationshipsToCsv } from "../../../lib/relationships-csv";
 import { useMessageBar } from "../../../components/message-bar";
 import { useAccountData } from "../../account-data-provider";
@@ -205,8 +206,10 @@ export default function Relationships({
   initialPageSize: number;
   serverToday: string;
 }) {
-  const { relationships: rows, updateRelationships } = useAccountData();
+  const { relationships: rows, updateRelationships, flagSettings } = useAccountData();
   const today = useToday(serverToday);
+  // The row's flag today, with the student's settings from the Settings page.
+  const flagOf = (row: Relationship) => relationshipFlag(row, today, flagSettings);
   // The row whose Name cell gets focus when it appears: a newly added person,
   // or one brought back with Undo.
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
@@ -217,8 +220,11 @@ export default function Relationships({
   // people added since, or null when it's off. Like a search, it keeps the
   // list it showed, so someone whose status or date is changed while it's on
   // doesn't vanish mid-edit. Dismissing a flag does take them off it (see
-  // dismissFlag).
-  const [flaggedIds, setFlaggedIds] = useState(() => savedFlaggedIds);
+  // dismissFlag). With both kinds of flag turned off in Settings there's
+  // nothing to filter by, so it's off too, and its button is gone.
+  const [flaggedFilter, setFlaggedIds] = useState(() => savedFlaggedIds);
+  const flagsOn = hasFlags(flagSettings);
+  const flaggedIds = flagsOn ? flaggedFilter : null;
 
   useEffect(() => {
     savedSearch = search;
@@ -235,7 +241,7 @@ export default function Relationships({
     [rows, shownIds, flaggedIds],
   );
   // Everyone flagged right now, on every page, whatever is shown.
-  const flaggedCount = rows.filter((row) => relationshipFlag(row, today)).length;
+  const flaggedCount = rows.filter((row) => flagOf(row)).length;
 
   // The table shows one page of visibleRows.
   const [pageSize, setPageSize] = useState(() => latestPageSize() ?? initialPageSize);
@@ -305,9 +311,7 @@ export default function Relationships({
   // search, which then only finds flagged people.
   function toggleFlagged() {
     goToPage(0);
-    setFlaggedIds(
-      flaggedIds ? null : rows.filter((row) => relationshipFlag(row, today)).map((row) => row.id),
-    );
+    setFlaggedIds(flaggedIds ? null : rows.filter((row) => flagOf(row)).map((row) => row.id));
   }
 
   // Exports everyone the search and the Flagged filter show, on every page, so
@@ -527,7 +531,9 @@ export default function Relationships({
           onClear={clearSearch}
         />
         <SortMenu disabled={rows.length < 2} onSort={sortRows} onReverse={reverseRows} />
-        <FlaggedToggle isOn={Boolean(flaggedIds)} count={flaggedCount} onToggle={toggleFlagged} />
+        {flagsOn ? (
+          <FlaggedToggle isOn={Boolean(flaggedIds)} count={flaggedCount} onToggle={toggleFlagged} />
+        ) : null}
         {rows.length > 0 ? (
           <div className="ml-auto">
             <Pagination
@@ -572,7 +578,7 @@ export default function Relationships({
             <tbody>
               {pageRows.map((row, index) => {
                 const person = row.name || `row ${pageStart + index + 1}`;
-                const flag = relationshipFlag(row, today);
+                const flag = flagOf(row);
                 return (
                   <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
                     {columns.map((column) => (
@@ -1087,7 +1093,7 @@ function openPicker(input: HTMLInputElement) {
 }
 
 // Roughly how long ago, for a flag's label: "9 days", "4 months", "2 years".
-// Flags start at 7 days, so it's never 1 of anything.
+// Flags start at 3 days at the soonest, so it's never 1 of anything.
 function describeDays(days: number): string {
   if (days < 60) return `${days} days`;
   if (days < 730) return `${Math.floor(days / 30)} months`;

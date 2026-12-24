@@ -1,11 +1,12 @@
 "use client";
 
-// The student's profile, relationships, email rules and signature, saved to
-// their account so they follow the student to any browser and stay private
-// on shared computers. This provider lives in the layout the app's pages
+// The student's profile, relationships, email rules, signature and flag
+// settings, saved to their account so they follow the student to any browser
+// and stay private on shared computers. This provider lives in the layout the app's pages
 // share (app/(app)/layout.tsx), which reads them from the database, so the
 // pages have them right away. The API routes it calls are /api/profile,
-// /api/relationships, /api/email-rules and /api/email-signature.
+// /api/relationships, /api/email-rules, /api/email-signature and
+// /api/flag-settings.
 import {
   createContext,
   useCallback,
@@ -18,6 +19,7 @@ import {
 } from "react";
 import { useMessageBar } from "../components/message-bar";
 import { readEmailRules } from "../lib/email-rules";
+import { readFlagSettings, type FlagSettings } from "../lib/flag-settings";
 import { isRecord } from "../lib/people";
 import { isProfileEmpty, readStudentProfile, type StudentProfile } from "../lib/profile";
 import { createRelationshipSaver, type Change } from "../lib/relationship-saver";
@@ -48,6 +50,12 @@ type AccountData = {
   // Saves to the account and returns the signature as saved, cleaned by the
   // server. Throws an Error with a message to show if it can't.
   saveEmailSignature: (signature: string) => Promise<string>;
+  // When the Relationships page flags people, from the Settings page.
+  flagSettings: FlagSettings;
+  // Changes the settings on screen right away and saves them to the account.
+  // If the save fails, the settings on screen go back to the saved ones and it
+  // throws an Error with a message to show.
+  saveFlagSettings: (change: Partial<FlagSettings>) => Promise<void>;
 };
 
 const AccountDataContext = createContext<AccountData | null>(null);
@@ -125,6 +133,28 @@ async function putEmailSignature(signature: string): Promise<string> {
   return data.signature;
 }
 
+// Returns the settings as saved.
+async function putFlagSettings(settings: FlagSettings): Promise<FlagSettings> {
+  let response: Response;
+  try {
+    response = await fetch("/api/flag-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    });
+  } catch {
+    throw new Error(
+      "Couldn't reach Nurbo to save your flag settings. Check your connection and try again.",
+    );
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(readError(data, "Couldn't save your flag settings. Please try again."));
+  }
+  return readFlagSettings(data) ?? settings;
+}
+
 // What the browser saved under a key, parsed, or undefined if nothing was
 // saved (or the browser won't say).
 function readBrowserValue(key: string): unknown {
@@ -147,12 +177,14 @@ export function AccountDataProvider({
   initialRelationships,
   initialEmailRules,
   initialEmailSignature,
+  initialFlagSettings,
   children,
 }: {
   initialProfile: StudentProfile;
   initialRelationships: RelationshipList;
   initialEmailRules: string[];
   initialEmailSignature: string;
+  initialFlagSettings: FlagSettings;
   children: ReactNode;
 }) {
   const { showMessage, showError } = useMessageBar();
@@ -176,6 +208,13 @@ export function AccountDataProvider({
   const [emailSignature, setEmailSignature] = useState(initialEmailSignature);
   // Counts signature saves, so a refresh that started before one is ignored.
   const signatureSavesRef = useRef(0);
+  // Like the email rules: the settings on screen, the settings as last saved
+  // or loaded, a count of changes, and a queue that sends saves in order.
+  const [flagSettings, setFlagSettings] = useState(initialFlagSettings);
+  const flagSettingsRef = useRef(initialFlagSettings);
+  const savedFlagSettingsRef = useRef(initialFlagSettings);
+  const flagSettingSavesRef = useRef(0);
+  const flagSettingQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const [saver] = useState(() =>
     createRelationshipSaver(initialRelationships, {
@@ -235,6 +274,34 @@ export function AccountDataProvider({
     return result;
   }, []);
 
+  const saveFlagSettings = useCallback((change: Partial<FlagSettings>) => {
+    const next = { ...flagSettingsRef.current, ...change };
+    const save = ++flagSettingSavesRef.current;
+    flagSettingsRef.current = next;
+    setFlagSettings(next);
+
+    // Shows how the save turned out, unless a later change has put newer
+    // settings on screen since.
+    function show(settings: FlagSettings) {
+      if (save !== flagSettingSavesRef.current) return;
+      flagSettingsRef.current = settings;
+      setFlagSettings(settings);
+    }
+
+    const result = flagSettingQueueRef.current.then(async () => {
+      try {
+        savedFlagSettingsRef.current = await putFlagSettings(next);
+        show(savedFlagSettingsRef.current);
+      } catch (error: unknown) {
+        show(savedFlagSettingsRef.current);
+        throw error;
+      }
+    });
+    // A failed save doesn't stop the ones after it.
+    flagSettingQueueRef.current = result.catch(() => {});
+    return result;
+  }, []);
+
   // Saves waiting edits when the student leaves the tab, warns before closing
   // it while they're still saving, and checks for changes made elsewhere when
   // the student comes back.
@@ -282,6 +349,19 @@ export function AccountDataProvider({
       } catch {}
     }
 
+    async function refreshFlagSettings() {
+      const saves = flagSettingSavesRef.current;
+      try {
+        const response = await fetch("/api/flag-settings", { cache: "no-store" });
+        const settings = readFlagSettings(await response.json());
+        if (response.ok && settings && saves === flagSettingSavesRef.current) {
+          flagSettingsRef.current = settings;
+          savedFlagSettingsRef.current = settings;
+          setFlagSettings(settings);
+        }
+      } catch {}
+    }
+
     function refresh() {
       if (Date.now() - lastRefresh < REFRESH_GAP_MS) return;
       lastRefresh = Date.now();
@@ -289,6 +369,7 @@ export function AccountDataProvider({
       void refreshProfile();
       void refreshEmailRules();
       void refreshEmailSignature();
+      void refreshFlagSettings();
     }
 
     function handleVisibilityChange() {
@@ -361,6 +442,8 @@ export function AccountDataProvider({
       saveEmailRules,
       emailSignature,
       saveEmailSignature,
+      flagSettings,
+      saveFlagSettings,
     }),
     [
       profile,
@@ -372,6 +455,8 @@ export function AccountDataProvider({
       saveEmailRules,
       emailSignature,
       saveEmailSignature,
+      flagSettings,
+      saveFlagSettings,
     ],
   );
 

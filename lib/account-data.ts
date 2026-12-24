@@ -1,10 +1,11 @@
 // Reads and saves each student's profile, relationships and settings in the
 // database (see db/migrations/0004_profiles_and_relationships.sql,
-// 0006_student_settings.sql, 0007_email_signature.sql and
-// 0008_profile_entries.sql). Every function takes the signed-in user's ID,
-// so students only ever read or change their own.
+// 0006_student_settings.sql, 0007_email_signature.sql,
+// 0008_profile_entries.sql and 0010_flag_settings.sql). Every function takes
+// the signed-in user's ID, so students only ever read or change their own.
 import "server-only";
 import { getDatabase } from "./db";
+import { DEFAULT_FLAG_SETTINGS, type FlagSettings } from "./flag-settings";
 import { EMPTY_PROFILE, readStudentProfile, type StudentProfile } from "./profile";
 import { readRelationships, type Relationship, type RelationshipList } from "./relationships";
 
@@ -133,5 +134,31 @@ export async function saveEmailSignature(userId: string, signature: string): Pro
        email_signature = excluded.email_signature,
        updated_at = now()`,
     [userId, signature],
+  );
+}
+
+// When the Relationships page flags people, from the Settings page. Nurbo's
+// defaults stand in for anything the student hasn't chosen.
+export async function getFlagSettings(userId: string): Promise<FlagSettings> {
+  const { rows } = await getDatabase().query<{
+    follow_up_days: number | null;
+    check_in_days: number | null;
+  }>("SELECT follow_up_days, check_in_days FROM student_settings WHERE user_id = $1", [userId]);
+  return {
+    followUpDays: rows[0]?.follow_up_days ?? DEFAULT_FLAG_SETTINGS.followUpDays,
+    checkInDays: rows[0]?.check_in_days ?? DEFAULT_FLAG_SETTINGS.checkInDays,
+  };
+}
+
+// Replaces both. Check them with readFlagSettings (lib/flag-settings.ts) first.
+export async function saveFlagSettings(userId: string, settings: FlagSettings): Promise<void> {
+  await getDatabase().query(
+    `INSERT INTO student_settings (user_id, follow_up_days, check_in_days)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id) DO UPDATE SET
+       follow_up_days = excluded.follow_up_days,
+       check_in_days = excluded.check_in_days,
+       updated_at = now()`,
+    [userId, settings.followUpDays, settings.checkInDays],
   );
 }

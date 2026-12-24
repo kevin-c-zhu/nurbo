@@ -1,6 +1,7 @@
 // The student's relationships (a small CRM). They're saved to the student's
 // account (see lib/account-data.ts) and shared with the pages by
 // app/account-data-provider.tsx, which saves changes as they're made.
+import { OFF, type FlagSettings } from "./flag-settings";
 import { isRecord } from "./people";
 
 // Ordered from least to most connected; sorting by status relies on this order.
@@ -81,28 +82,31 @@ function daysBetween(from: string, to: string): number | null {
   return Number.isNaN(start) || Number.isNaN(end) ? null : Math.round((end - start) / 86_400_000);
 }
 
-// When the Relationships page flags someone, counted from Last contacted.
-// Someone emailed who's still at Sent hasn't been met yet, so after a week
-// it's time to follow up. Someone met can go longer before a check-in.
-const FOLLOW_UP_AFTER_DAYS = 7;
-const CHECK_IN_AFTER_DAYS = 90;
 const CHECK_IN_STATUSES: RelationshipStatus[] = ["met", "warm", "strong", "close"];
 
 export type RelationshipFlag = { kind: "follow-up" | "check-in"; days: number };
 
-// The row's flag on the given day (YYYY-MM-DD), or null. Dismissing a flag
-// hides it until Last contacted changes, so contacting the person again,
-// by editing the date or by sending from the Email page, starts the clock
-// over. Target and blank statuses are never flagged.
-export function relationshipFlag(row: Relationship, today: string): RelationshipFlag | null {
+// The row's flag on the given day (YYYY-MM-DD), or null. Someone emailed
+// who's still at Sent hasn't been met yet, so they're flagged to follow up
+// soon; someone met can go longer before a check-in. How long each waits is
+// the student's choice on the Settings page (see lib/flag-settings.ts).
+// Dismissing a flag hides it until Last contacted changes, so contacting the
+// person again, by editing the date or by sending from the Email page, starts
+// the clock over. Target and blank statuses are never flagged.
+export function relationshipFlag(
+  row: Relationship,
+  today: string,
+  settings: FlagSettings,
+): RelationshipFlag | null {
   if (!row.lastContacted || row.flagDismissedFor === row.lastContacted) return null;
 
   const days = daysBetween(row.lastContacted, today);
   if (days === null) return null;
-  if (row.status === "contacted" && days >= FOLLOW_UP_AFTER_DAYS) {
+  const { followUpDays, checkInDays } = settings;
+  if (row.status === "contacted" && followUpDays !== OFF && days >= followUpDays) {
     return { kind: "follow-up", days };
   }
-  if (CHECK_IN_STATUSES.includes(row.status) && days >= CHECK_IN_AFTER_DAYS) {
+  if (CHECK_IN_STATUSES.includes(row.status) && checkInDays !== OFF && days >= checkInDays) {
     return { kind: "check-in", days };
   }
   return null;

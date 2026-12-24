@@ -35,9 +35,9 @@ export default function PrivacyPage() {
         <li>
           <strong>What you enter:</strong> your profile (name, hometown, what you&apos;re looking
           for, and your education and experience, such as schools, degrees, majors and minors,
-          activities, roles and the years of each), the email rules and email signature you add in
-          Settings, your Relationships list, and what you type into the people finder and the
-          email composer.
+          activities, roles and the years of each), the email rules, email signature and follow-up
+          flag choices you set in Settings, your Relationships list, and what you type into the
+          people finder and the email composer.
         </li>
         <li>
           <strong>Resumes you upload:</strong> read once to fill in your Education and Experience,

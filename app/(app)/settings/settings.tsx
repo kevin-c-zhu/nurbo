@@ -3,9 +3,15 @@
 // How the student wants Nurbo to work for them. Details about who they are
 // belong on the Profile page instead, so it has room to grow.
 import { useState, useSyncExternalStore, type FormEvent } from "react";
-import { PlusIcon, TrashIcon } from "../../../components/icons";
+import { ChevronDownIcon, PlusIcon, TrashIcon } from "../../../components/icons";
 import { useMessageBar } from "../../../components/message-bar";
 import { cleanEmailRule, MAX_EMAIL_RULE_LENGTH, MAX_EMAIL_RULES } from "../../../lib/email-rules";
+import {
+  CHECK_IN_CHOICES,
+  FOLLOW_UP_CHOICES,
+  type FlagChoice,
+  type FlagSettings,
+} from "../../../lib/flag-settings";
 import { saveTheme, savedTheme, subscribeToTheme, type Theme } from "../../../lib/theme";
 import { useAccountData } from "../../account-data-provider";
 import EmailSignatureSettings from "./email-signature";
@@ -22,6 +28,7 @@ export default function Settings({ initialTheme }: { initialTheme: Theme }) {
       <Appearance initialTheme={initialTheme} />
       <EmailRules />
       <EmailSignatureSettings />
+      <FollowUpFlags />
     </main>
   );
 }
@@ -202,5 +209,101 @@ function Appearance({ initialTheme }: { initialTheme: Theme }) {
         ))}
       </div>
     </section>
+  );
+}
+
+// When the Relationships page flags people, saved to the account (see
+// lib/flag-settings.ts). A choice shows right away and saves in the
+// background; if the save fails, it goes back and an error shows.
+function FollowUpFlags() {
+  const { flagSettings, saveFlagSettings } = useAccountData();
+  const { showError, hideError } = useMessageBar();
+
+  async function save(change: Partial<FlagSettings>) {
+    hideError();
+    try {
+      await saveFlagSettings(change);
+    } catch (error: unknown) {
+      showError(
+        error instanceof Error
+          ? error.message
+          : "Couldn't save your flag settings. Please try again.",
+      );
+    }
+  }
+
+  return (
+    <section className="card mt-6 max-w-2xl p-5 sm:p-6" aria-labelledby="flags-heading">
+      <h2 id="flags-heading" className="text-sm font-semibold">
+        Follow-up flags
+      </h2>
+      <p className="field-hint">
+        Flags on the Relationships page for people it&apos;s time to contact again.
+      </p>
+
+      <div className="mt-5 divide-y divide-foreground/10 rounded-lg border border-foreground/15">
+        <FlagSetting
+          id="follow-up-days"
+          label="Follow up"
+          hint="People you've contacted who haven't replied yet."
+          value={flagSettings.followUpDays}
+          choices={FOLLOW_UP_CHOICES}
+          onChange={(days) => void save({ followUpDays: days })}
+        />
+        <FlagSetting
+          id="check-in-days"
+          label="Check in"
+          hint="People you've met."
+          value={flagSettings.checkInDays}
+          choices={CHECK_IN_CHOICES}
+          onChange={(days) => void save({ checkInDays: days })}
+        />
+      </div>
+    </section>
+  );
+}
+
+function FlagSetting({
+  id,
+  label,
+  hint,
+  value,
+  choices,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  value: number;
+  choices: FlagChoice[];
+  onChange: (days: number) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+        <p id={`${id}-hint`} className="text-xs leading-5 text-foreground/55">
+          {hint}
+        </p>
+      </div>
+      <span className="relative flex items-center">
+        <select
+          id={id}
+          aria-describedby={`${id}-hint`}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="w-40 cursor-pointer appearance-none rounded-lg border border-foreground/25 bg-transparent py-1.5 pr-8 pl-3 text-sm text-foreground transition-colors hover:border-foreground/40 hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {choices.map((choice) => (
+            <option key={choice.days} value={choice.days}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute right-2.5 size-3.5 text-foreground/50" />
+      </span>
+    </div>
   );
 }
