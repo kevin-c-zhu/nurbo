@@ -39,6 +39,9 @@
   --status-warm-dot: var(--status-warm);
   --status-strong-dot: var(--status-strong);
   --status-close-dot: var(--status-close);
+  /* The Relationships page's follow-up flags. Amber rather than red, which
+     here means an error or removing something. */
+  --flag: var(--color-amber-400);
   color-scheme: dark;
 
   /* Text in every color here, including the accent, has at least 4.5:1
@@ -62,6 +65,7 @@
     --status-warm-dot: oklch(72% 0.11 236);
     --status-strong-dot: var(--color-teal-500);
     --status-close-dot: var(--color-green-500);
+    --flag: var(--color-amber-700);
     color-scheme: light;
   }
 }
@@ -81,6 +85,7 @@
   --color-status-warm-dot: var(--status-warm-dot);
   --color-status-strong-dot: var(--status-strong-dot);
   --color-status-close-dot: var(--status-close-dot);
+  --color-flag: var(--flag);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

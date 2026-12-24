@@ -3,13 +3,15 @@
 // A spreadsheet-style CRM for the people the student is networking with. Every
 // cell is editable in place and changes save to the student's account
 // automatically (see app/account-data-provider.tsx).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   createRelationship,
   RELATIONSHIP_STATUSES,
+  relationshipFlag,
   todayStamp,
   type Relationship,
   type RelationshipField,
+  type RelationshipFlag,
   type RelationshipStatus,
 } from "../../../lib/relationships";
 import { relationshipsFromCsv, relationshipsToCsv } from "../../../lib/relationships-csv";
@@ -24,6 +26,7 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   FileIcon,
+  FlagIcon,
   PlusIcon,
   SearchIcon,
   SortIcon,
@@ -171,9 +174,31 @@ const cellClass =
 const cellInputClass =
   "block w-full bg-transparent px-3 py-2 text-sm leading-6 text-foreground placeholder:text-foreground/30 focus:outline-none";
 
-// The saved page size comes from page.tsx, which reads its cookie on the server.
-export default function Relationships({ initialPageSize }: { initialPageSize: number }) {
+// Checks the date again when the student comes back to the tab, so a page left
+// open overnight moves on to the new day.
+function subscribeToDayChanges(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
+// Today as YYYY-MM-DD where the student is, for the flags. The server's date
+// for them (from page.tsx) is used until the page runs in the browser, so the
+// flags in the first paint are the ones the browser shows.
+function useToday(serverToday: string): string {
+  return useSyncExternalStore(subscribeToDayChanges, todayStamp, () => serverToday);
+}
+
+// page.tsx reads the saved page size from its cookie, and the student's date,
+// on the server.
+export default function Relationships({
+  initialPageSize,
+  serverToday,
+}: {
+  initialPageSize: number;
+  serverToday: string;
+}) {
   const { relationships: rows, updateRelationships } = useAccountData();
+  const today = useToday(serverToday);
   // The row whose Name cell gets focus when it appears: a newly added person,
   // or one brought back with Undo.
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
@@ -399,6 +424,20 @@ export default function Relationships({ initialPageSize }: { initialPageSize: nu
     setFocusRowId(row.id);
   }
 
+  // Hides the flag until Last contacted changes (see relationshipFlag), with an
+  // Undo bar, since the flag is small and easy to click by mistake.
+  function dismissFlag(row: Relationship) {
+    const previous = row.flagDismissedFor;
+    updateRow(row.id, "flagDismissedFor", row.lastContacted);
+    showMessage(`Dismissed the flag for ${row.name.trim() || "an unnamed person"}.`, {
+      label: "Undo",
+      onClick: () => {
+        updateRow(row.id, "flagDismissedFor", previous);
+        hideMessage();
+      },
+    });
+  }
+
   return (
     <main className="page">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -490,31 +529,37 @@ export default function Relationships({ initialPageSize }: { initialPageSize: nu
               </tr>
             </thead>
             <tbody>
-              {pageRows.map((row, index) => (
-                <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
-                  {columns.map((column) => (
-                    <td key={column.key} className={cellClass}>
-                      <Cell
-                        row={row}
-                        column={column}
-                        label={`${column.label}, ${row.name || `row ${pageStart + index + 1}`}`}
-                        autoFocus={column.key === "name" && row.id === focusRowId}
-                        onChange={(value) => updateRow(row.id, column.key, value)}
-                      />
+              {pageRows.map((row, index) => {
+                const person = row.name || `row ${pageStart + index + 1}`;
+                const flag = relationshipFlag(row, today);
+                return (
+                  <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
+                    {columns.map((column) => (
+                      <td key={column.key} className={cellClass}>
+                        <Cell
+                          row={row}
+                          column={column}
+                          person={person}
+                          autoFocus={column.key === "name" && row.id === focusRowId}
+                          flag={flag}
+                          onChange={(value) => updateRow(row.id, column.key, value)}
+                          onDismissFlag={() => dismissFlag(row)}
+                        />
+                      </td>
+                    ))}
+                    <td className="border-b border-foreground/10 p-0 align-top">
+                      <button
+                        type="button"
+                        onClick={() => removeRow(row)}
+                        aria-label={`Remove ${person}`}
+                        className="flex h-10 w-full items-center justify-center text-foreground/35 transition-colors hover:text-danger focus-visible:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                      >
+                        <TrashIcon />
+                      </button>
                     </td>
-                  ))}
-                  <td className="border-b border-foreground/10 p-0 align-top">
-                    <button
-                      type="button"
-                      onClick={() => removeRow(row)}
-                      aria-label={`Remove ${row.name || `row ${pageStart + index + 1}`}`}
-                      className="flex h-10 w-full items-center justify-center text-foreground/35 transition-colors hover:text-danger focus-visible:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                    >
-                      <TrashIcon />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -863,13 +908,18 @@ function ImportDialog({
 type CellProps = {
   row: Relationship;
   column: (typeof columns)[number];
-  label: string;
+  // The row's name, or "row 3" if it has none, for screen reader labels.
+  person: string;
   autoFocus: boolean;
+  // The row's flag, shown in its Last contacted cell.
+  flag: RelationshipFlag | null;
   onChange: (value: string) => void;
+  onDismissFlag: () => void;
 };
 
-function Cell({ row, column, label, autoFocus, onChange }: CellProps) {
+function Cell({ row, column, person, autoFocus, flag, onChange, onDismissFlag }: CellProps) {
   const value = row[column.key];
+  const label = `${column.label}, ${person}`;
 
   if (column.kind === "status") {
     const style = statusStyles[row.status];
@@ -900,7 +950,16 @@ function Cell({ row, column, label, autoFocus, onChange }: CellProps) {
   }
 
   if (column.kind === "date") {
-    return <DateCell value={value} label={label} onChange={onChange} />;
+    return (
+      <DateCell
+        value={value}
+        label={label}
+        person={person}
+        flag={flag}
+        onChange={onChange}
+        onDismissFlag={onDismissFlag}
+      />
+    );
   }
 
   if (column.kind === "notes") {
@@ -941,30 +1000,59 @@ function openPicker(input: HTMLInputElement) {
   }
 }
 
+// Roughly how long ago, for a flag's label: "9 days", "4 months", "2 years".
+// Flags start at 7 days, so it's never 1 of anything.
+function describeDays(days: number): string {
+  if (days < 60) return `${days} days`;
+  if (days < 730) return `${Math.floor(days / 30)} months`;
+  return `${Math.floor(days / 365)} years`;
+}
+
 // Browsers always show date inputs as mm/dd/yyyy, which is too wide for this
 // table. So the real date input sits invisibly on top (it still handles
 // clicking, typing and the picker), and the date shows underneath as mm/dd/yy.
+//
+// A flagged row's calendar icon becomes its flag, a button on top of the date
+// input that dismisses it. A follow-up's flag is filled in and its date turns
+// amber too, since a week without an answer is more pressing than a check-in.
 function DateCell({
   value,
   label,
+  person,
+  flag,
   onChange,
+  onDismissFlag,
 }: {
   value: string;
   label: string;
+  person: string;
+  flag: RelationshipFlag | null;
   onChange: (value: string) => void;
+  onDismissFlag: () => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const action = flag?.kind === "follow-up" ? "follow up" : "check in";
+  const ago = flag ? `last contacted ${describeDays(flag.days)} ago` : "";
+  const dateColor = !value
+    ? "text-foreground/35"
+    : flag?.kind === "follow-up"
+      ? "text-flag"
+      : "text-foreground";
+
   return (
     <div className="relative">
       <div
         aria-hidden="true"
-        className={`flex items-center justify-between gap-1.5 px-3 py-2 text-sm leading-6 tabular-nums ${
-          value ? "text-foreground" : "text-foreground/35"
-        }`}
+        className={`flex items-center justify-between gap-1.5 px-3 py-2 text-sm leading-6 tabular-nums ${dateColor}`}
       >
         {value ? formatShortDate(value) : "mm/dd/yy"}
-        <CalendarIcon className="size-3.5 shrink-0 text-foreground/40" />
+        {/* Hidden rather than removed under a flag, so the date doesn't move. */}
+        <CalendarIcon
+          className={`size-3.5 shrink-0 text-foreground/40 ${flag ? "invisible" : ""}`}
+        />
       </div>
       <input
+        ref={inputRef}
         type="date"
         aria-label={label}
         value={value}
@@ -978,6 +1066,24 @@ function DateCell({
         }}
         className="absolute inset-0 size-full cursor-pointer opacity-0"
       />
+      {flag ? (
+        <button
+          type="button"
+          onClick={(event) => {
+            onDismissFlag();
+            // Pressed from the keyboard (detail is 0 without a pointer), focus
+            // moves to the date instead of the top of the page as the button
+            // goes away. Not after a tap: on phones, focusing a date input
+            // can open its picker.
+            if (event.detail === 0) inputRef.current?.focus();
+          }}
+          aria-label={`Dismiss flag for ${person}: ${action}, ${ago}`}
+          title={`${action === "follow up" ? "Follow up" : "Check in"}: ${ago}. Click to dismiss.`}
+          className="absolute top-2 right-[7px] flex size-6 items-center justify-center rounded-md text-flag transition-colors hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <FlagIcon filled={flag.kind === "follow-up"} className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }

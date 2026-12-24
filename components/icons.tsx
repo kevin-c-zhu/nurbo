@@ -172,6 +172,19 @@ export function CalendarIcon(props: IconProps) {
   );
 }
 
+// filled colors the flag in, for the more urgent kind.
+export function FlagIcon({ filled = false, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <Icon {...props}>
+      <path
+        d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+        fill={filled ? "currentColor" : "none"}
+      />
+      <path d="M4 22v-7" />
+    </Icon>
+  );
+}
+
 export function SparklesIcon(props: IconProps) {
   return (
     <Icon {...props}>

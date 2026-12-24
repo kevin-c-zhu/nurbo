@@ -29,6 +29,9 @@ export type Relationship = {
   // Stored as YYYY-MM-DD (what <input type="date"> uses), or "".
   lastContacted: string;
   notes: string;
+  // The Last contacted date whose flag the student dismissed (see
+  // relationshipFlag), or "". It isn't a column and isn't exported.
+  flagDismissedFor: string;
 };
 
 export type RelationshipField = Exclude<keyof Relationship, "id">;
@@ -57,6 +60,7 @@ export function createRelationship(): Relationship {
     status: "",
     lastContacted: "",
     notes: "",
+    flagDismissedFor: "",
   };
 }
 
@@ -66,6 +70,42 @@ export function todayStamp(): string {
   const month = String(today.getMonth() + 1).padStart(2, "0");
   const day = String(today.getDate()).padStart(2, "0");
   return `${today.getFullYear()}-${month}-${day}`;
+}
+
+// Whole days from one YYYY-MM-DD date to another, or null if either isn't one.
+function daysBetween(from: string, to: string): number | null {
+  const [start, end] = [from, to].map((date) => {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    return parts ? Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])) : NaN;
+  });
+  return Number.isNaN(start) || Number.isNaN(end) ? null : Math.round((end - start) / 86_400_000);
+}
+
+// When the Relationships page flags someone, counted from Last contacted.
+// Someone emailed who's still at Sent hasn't been met yet, so after a week
+// it's time to follow up. Someone met can go longer before a check-in.
+const FOLLOW_UP_AFTER_DAYS = 7;
+const CHECK_IN_AFTER_DAYS = 90;
+const CHECK_IN_STATUSES: RelationshipStatus[] = ["met", "warm", "strong", "close"];
+
+export type RelationshipFlag = { kind: "follow-up" | "check-in"; days: number };
+
+// The row's flag on the given day (YYYY-MM-DD), or null. Dismissing a flag
+// hides it until Last contacted changes, so contacting the person again,
+// by editing the date or by sending from the Email page, starts the clock
+// over. Target and blank statuses are never flagged.
+export function relationshipFlag(row: Relationship, today: string): RelationshipFlag | null {
+  if (!row.lastContacted || row.flagDismissedFor === row.lastContacted) return null;
+
+  const days = daysBetween(row.lastContacted, today);
+  if (days === null) return null;
+  if (row.status === "contacted" && days >= FOLLOW_UP_AFTER_DAYS) {
+    return { kind: "follow-up", days };
+  }
+  if (CHECK_IN_STATUSES.includes(row.status) && days >= CHECK_IN_AFTER_DAYS) {
+    return { kind: "check-in", days };
+  }
+  return null;
 }
 
 // The Contact cell can hold more than one thing, like an email and a phone
@@ -193,6 +233,7 @@ export function readRelationships(value: unknown): Relationship[] {
             status: readStatus(saved.status),
             lastContacted: readString(saved.lastContacted),
             notes: readString(saved.notes),
+            flagDismissedFor: readString(saved.flagDismissedFor),
           },
         ]
       : [],
