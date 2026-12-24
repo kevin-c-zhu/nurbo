@@ -183,9 +183,9 @@ function findSamePersonByName(
 // Gemini read from "About the professional" (null when there were none or they
 // couldn't be read). The person never shows up twice: the row that has that
 // email is updated, or else the same person listed by name without an email
-// (see findSamePersonByName), or else a new row is added. The row gets the
-// email, today's date and Sent (a closer status is kept), and its blank cells
-// are filled from the details.
+// (see findSamePersonByName), or else a new row is added at the top. The row
+// gets the email, today's date and Sent (a closer status is kept), and its
+// blank cells are filled from the details.
 export function withSentEmail(
   rows: Relationship[],
   email: string,
@@ -198,7 +198,7 @@ export function withSentEmail(
 
   if (!match) {
     const row = { ...createRelationship(), contact: email, status: "contacted" as const, lastContacted: today };
-    return [...rows, fillBlanks(row, found)];
+    return [fillBlanks(row, found), ...rows];
   }
 
   const contact = hasEmail(match.contact, email)

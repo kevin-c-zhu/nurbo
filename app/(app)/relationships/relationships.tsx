@@ -354,32 +354,32 @@ export default function Relationships({
 
   function finishImport({ fileName, relationships }: PendingImport, mode: "add" | "replace") {
     setPendingImport(null);
-    // Clear any search or filter and show the first imported person's page, so
-    // the imported people can be seen.
+    // Clears any search or filter and shows the first page, where the imported
+    // people are. Added people go above everyone, in the file's order.
     setSearch(NO_SEARCH);
     setFlaggedIds(null);
-    goToPage(mode === "add" ? pageOf(rows.length) : 0);
+    goToPage(0);
     updateRelationships((current) =>
-      mode === "add" ? [...current, ...relationships] : relationships,
+      mode === "add" ? [...relationships, ...current] : relationships,
     );
     const people = countPeople(relationships.length);
     // Replaces any Undo bar, so a removed person can't be put back into a
     // list that's since been replaced.
     showMessage(
       mode === "add"
-        ? `Appended the ${people} from ${fileName}.`
+        ? `Added the ${people} from ${fileName}.`
         : `Replaced your list with the ${people} from ${fileName}.`,
     );
   }
 
-  // The new person goes at the end, so their page is the last one. The page
-  // is set too, so it stays there if they're removed.
+  // The new person goes at the top, right under the button, so their page is
+  // the first one. The page is set too, so it stays there if they're removed.
   function addRow() {
     const row = createRelationship();
-    setPage(pageOf(visibleRows.length));
+    setPage(0);
     setFocusRowId(row.id);
     keepShown(row.id);
-    updateRelationships((current) => [...current, row]);
+    updateRelationships((current) => [row, ...current]);
   }
 
   // Keeps a person on screen while a search or the Flagged filter is applied,
@@ -975,8 +975,8 @@ function ImportDialog({
         {pending.fileName}
       </h2>
       <p className="mt-1.5 text-sm text-foreground/60">
-        Append {count === 1 ? "this person" : `these ${count} people`} to your list, or replace
-        your current list with them?
+        Add {count === 1 ? "this person" : `these ${count} people`} to the top of your list, or
+        replace your current list with them?
       </p>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         <button
@@ -990,7 +990,7 @@ function ImportDialog({
           Replace
         </button>
         <button type="button" autoFocus onClick={onAdd} className="btn btn-primary">
-          Append
+          Add
         </button>
       </div>
     </dialog>
