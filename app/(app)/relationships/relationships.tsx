@@ -580,7 +580,7 @@ export default function Relationships({
                 const person = row.name || `row ${pageStart + index + 1}`;
                 const flag = flagOf(row);
                 return (
-                  <tr key={row.id} className="transition-colors hover:bg-foreground/[0.02]">
+                  <tr key={row.id}>
                     {columns.map((column) => (
                       <td key={column.key} className={cellClass}>
                         <Cell
