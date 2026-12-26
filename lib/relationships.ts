@@ -19,6 +19,17 @@ export const RELATIONSHIP_STATUSES = [
 
 export type RelationshipStatus = "" | (typeof RELATIONSHIP_STATUSES)[number]["value"];
 
+// A day in a person's status history: the status they had at the end of a day
+// it changed (see withStatus). The date is YYYY-MM-DD, or "" when it isn't
+// known, as for the status people already had when Nurbo began keeping
+// history in December 2026.
+export type StatusChange = { status: RelationshipStatus; on: string };
+
+// When the student first reached out to a person (see withOutreach): the date
+// as YYYY-MM-DD, and the day it was recorded, or "" for one worked out from a
+// list saved before Nurbo recorded it.
+export type FirstOutreach = { on: string; recordedOn: string };
+
 export type Relationship = {
   id: string;
   name: string;
@@ -33,9 +44,20 @@ export type Relationship = {
   // The Last contacted date whose flag the student dismissed (see
   // relationshipFlag), or "". It isn't a column and isn't exported.
   flagDismissedFor: string;
+  // Every status the person has had, oldest first, starting from the day they
+  // were added, for showing progress over time. It isn't a column and isn't
+  // exported.
+  statusHistory: StatusChange[];
+  // When the student first reached out, for counting outreach over time, or
+  // null if they haven't (as far as Nurbo knows). Follow-ups don't change it.
+  // It isn't a column and isn't exported.
+  firstOutreach: FirstOutreach | null;
 };
 
-export type RelationshipField = Exclude<keyof Relationship, "id">;
+export type RelationshipField = Exclude<
+  keyof Relationship,
+  "id" | "statusHistory" | "firstOutreach"
+>;
 
 // What Gemini reads out of "About the professional" when an email is sent
 // from the Email page (see /api/relationship-details).
@@ -62,6 +84,8 @@ export function createRelationship(): Relationship {
     lastContacted: "",
     notes: "",
     flagDismissedFor: "",
+    statusHistory: [{ status: "", on: todayStamp() }],
+    firstOutreach: null,
   };
 }
 
@@ -71,6 +95,58 @@ export function todayStamp(): string {
   const month = String(today.getMonth() + 1).padStart(2, "0");
   const day = String(today.getDate()).padStart(2, "0");
   return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function isDateStamp(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+// Brings firstOutreach up to date after a change. The first outreach is the
+// Last contacted date a person has once they're at Sent, which is the date the
+// student typed (they may log an email days after sending it), or the day an
+// email is sent from Nurbo. Imported people get it the same way, so it's the
+// file's date; people imported past Sent don't get one, since when they were
+// first emailed isn't known. On the day it's recorded it can still change: it
+// follows a corrected date (or one being typed, since the date box saves as
+// you type), and moving the person back from Sent removes it. After that day
+// it stays, so follow-ups don't move it.
+export function withOutreach(row: Relationship, today = todayStamp()): Relationship {
+  const first = row.firstOutreach;
+  if (first && first.recordedOn !== today) return row;
+  if (row.status === "" || row.status === "target") {
+    return first ? { ...row, firstOutreach: null } : row;
+  }
+  if (row.status !== "contacted" || !isDateStamp(row.lastContacted)) return row;
+  if (first?.on === row.lastContacted) return row;
+  return { ...row, firstOutreach: { on: row.lastContacted, recordedOn: today } };
+}
+
+// The row with a new status, added to its history. The history keeps the last
+// status set each day, so a status picked by mistake and changed back the same
+// day leaves no trace.
+export function withStatus(
+  row: Relationship,
+  status: RelationshipStatus,
+  today = todayStamp(),
+): Relationship {
+  if (status === row.status) return row;
+  const history = row.statusHistory;
+  const earlier = history.at(-1)?.on === today ? history.slice(0, -1) : history;
+  const statusHistory =
+    earlier.at(-1)?.status === status ? earlier : [...earlier, { status, on: today }];
+  return { ...row, status, statusHistory };
+}
+
+// The row with one cell changed. A new status goes through withStatus, so it's
+// recorded, and the first outreach is kept up to date.
+export function withField(
+  row: Relationship,
+  field: RelationshipField,
+  value: string,
+): Relationship {
+  const changed =
+    field === "status" ? withStatus(row, readStatus(value)) : { ...row, [field]: value };
+  return withOutreach(changed);
 }
 
 // Whole days from one YYYY-MM-DD date to another, or null if either isn't one.
@@ -197,15 +273,17 @@ export function withSentEmail(
     rows.find((row) => hasEmail(row.contact, email)) ?? findSamePersonByName(rows, found);
 
   if (!match) {
-    const row = { ...createRelationship(), contact: email, status: "contacted" as const, lastContacted: today };
-    return [fillBlanks(row, found), ...rows];
+    const row = withStatus(createRelationship(), "contacted", today);
+    const sent = withOutreach({ ...row, contact: email, lastContacted: today }, today);
+    return [fillBlanks(sent, found), ...rows];
   }
 
   const contact = hasEmail(match.contact, email)
     ? match.contact
     : [match.contact.trim(), email].filter(Boolean).join(", ");
+  const sent = withStatus(match, statusAfterSending(match.status), today);
   const updated = fillBlanks(
-    { ...match, contact, status: statusAfterSending(match.status), lastContacted: today },
+    withOutreach({ ...sent, contact, lastContacted: today }, today),
     found,
   );
   return rows.map((row) => (row.id === match.id ? updated : row));
@@ -215,8 +293,49 @@ function readString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function isStatus(value: unknown): value is RelationshipStatus {
+  return value === "" || RELATIONSHIP_STATUSES.some((status) => status.value === value);
+}
+
 function readStatus(value: unknown): RelationshipStatus {
-  return RELATIONSHIP_STATUSES.find((status) => status.value === value)?.value ?? "";
+  return isStatus(value) ? value : "";
+}
+
+function isStatusChange(value: unknown): value is StatusChange {
+  return (
+    isRecord(value) &&
+    isStatus(value.status) &&
+    (value.on === "" || isDateStamp(value.on))
+  );
+}
+
+// Keeps the well-formed entries. If the history doesn't end at the person's
+// status, as for someone saved before Nurbo kept history, that status is
+// added undated.
+function readStatusHistory(value: unknown, status: RelationshipStatus): StatusChange[] {
+  const history = Array.isArray(value)
+    ? value.filter(isStatusChange).map((change) => ({ status: change.status, on: change.on }))
+    : [];
+  return history.at(-1)?.status === status ? history : [...history, { status, on: "" }];
+}
+
+// A person saved before Nurbo recorded first outreach, who's at Sent with a
+// Last contacted date, gets that date, the same way an imported person does.
+function readFirstOutreach(
+  value: unknown,
+  status: RelationshipStatus,
+  lastContacted: string,
+): FirstOutreach | null {
+  if (
+    isRecord(value) &&
+    isDateStamp(value.on) &&
+    (value.recordedOn === "" || isDateStamp(value.recordedOn))
+  ) {
+    return { on: value.on, recordedOn: value.recordedOn };
+  }
+  return status === "contacted" && isDateStamp(lastContacted)
+    ? { on: lastContacted, recordedOn: "" }
+    : null;
 }
 
 // Keeps only rows with an ID and only the known fields, as text, so anything
@@ -224,24 +343,27 @@ function readStatus(value: unknown): RelationshipStatus {
 export function readRelationships(value: unknown): Relationship[] {
   if (!Array.isArray(value)) return [];
 
-  return value.filter(isRecord).flatMap((saved) =>
-    typeof saved.id === "string" && saved.id
-      ? [
-          {
-            id: saved.id,
-            name: readString(saved.name),
-            company: readString(saved.company),
-            position: readString(saved.position),
-            school: readString(saved.school),
-            contact: readString(saved.contact),
-            status: readStatus(saved.status),
-            lastContacted: readString(saved.lastContacted),
-            notes: readString(saved.notes),
-            flagDismissedFor: readString(saved.flagDismissedFor),
-          },
-        ]
-      : [],
-  );
+  return value.filter(isRecord).flatMap((saved) => {
+    if (typeof saved.id !== "string" || !saved.id) return [];
+    const status = readStatus(saved.status);
+    const lastContacted = readString(saved.lastContacted);
+    return [
+      {
+        id: saved.id,
+        name: readString(saved.name),
+        company: readString(saved.company),
+        position: readString(saved.position),
+        school: readString(saved.school),
+        contact: readString(saved.contact),
+        status,
+        lastContacted,
+        notes: readString(saved.notes),
+        flagDismissedFor: readString(saved.flagDismissedFor),
+        statusHistory: readStatusHistory(saved.statusHistory, status),
+        firstOutreach: readFirstOutreach(saved.firstOutreach, status, lastContacted),
+      },
+    ];
+  });
 }
 
 // The list as it's saved, with the version the database gave that save (0

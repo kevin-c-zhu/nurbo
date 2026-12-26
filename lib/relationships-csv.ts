@@ -6,6 +6,8 @@ import {
   type Relationship,
   type RelationshipField,
   type RelationshipStatus,
+  withOutreach,
+  withStatus,
 } from "./relationships";
 
 // The headers written on export. Import matches these, or the field names
@@ -160,14 +162,16 @@ export function relationshipsFromCsv(text: string): CsvImport {
     .filter((cells) => cells.some((cell) => cell.trim()))
     .map((cells) => {
       const relationship = createRelationship();
+      let status: RelationshipStatus = "";
       fields.forEach((field, index) => {
         const value = cells[index] ?? "";
         if (!field) return;
-        if (field === "status") relationship.status = readStatus(value);
+        if (field === "status") status = readStatus(value);
         else if (field === "lastContacted") relationship.lastContacted = readDate(value);
         else relationship[field] = value.trim();
       });
-      return relationship;
+      // Their history starts with the status they're imported with.
+      return withOutreach(withStatus(relationship, status));
     });
 
   if (relationships.length === 0) return { error: "That file doesn't have anyone in it." };

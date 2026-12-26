@@ -9,6 +9,7 @@ import {
   RELATIONSHIP_STATUSES,
   relationshipFlag,
   todayStamp,
+  withField,
   type Relationship,
   type RelationshipField,
   type RelationshipFlag,
@@ -395,7 +396,7 @@ export default function Relationships({
 
   function updateRow(id: string, field: RelationshipField, value: string) {
     updateRelationships((current) =>
-      current.map((row) => (row.id === id ? { ...row, [field]: value } : row)),
+      current.map((row) => (row.id === id ? withField(row, field, value) : row)),
     );
   }
 
